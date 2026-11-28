@@ -26,7 +26,7 @@ assert not re.search(r"\b(build|deploy|publish)\b", "\n".join(step.get("run", ""
 assert not re.search(r"\|\|\s*true|\bnpx\b", text)
 uses = {step["uses"]: step.get("with", {}) for step in job["steps"] if "uses" in step}
 assert set(uses) == {"actions/checkout@v4", "actions/setup-node@v4", "actions/setup-java@v4"}
-assert uses["actions/checkout@v4"] == {"persist-credentials": "false"}
+assert uses["actions/checkout@v4"] == {"persist-credentials": "false", "fetch-depth": "0"}
 assert uses["actions/setup-node@v4"] == {"node-version": "22"}
 assert uses["actions/setup-java@v4"] == {"distribution": "temurin", "java-version": "21"}
 gates = []
@@ -43,6 +43,15 @@ for step in job["steps"]:
             assert re.fullmatch(r"npm ci --prefix tests/security-(tools|rules|frontend|p0) --ignore-scripts --no-audit --no-fund", line)
             installs.append(line.split()[3])
 assert gates == ["candidate", "handlers", "frontend", "runtime", "readiness"]
+assert [step.get("run") for step in job["steps"] if step["name"].startswith("Committed API source preflight")] == [
+    'node tests/security-rules/api-source-preflight.cjs --ref "$GITHUB_SHA" --root-directory .',
+]
+assert [step.get("run") for step in job["steps"] if step["name"] == "API source preflight regressions"] == [
+    'node --test tests/security-rules/api-source-preflight.test.cjs',
+]
+assert [step.get("run") for step in job["steps"] if step["name"].startswith("Locked API cold start")] == [
+    'node tests/security-rules/api-boot.cjs --ref "$GITHUB_SHA"',
+]
 assert installs == ["tests/security-tools", "tests/security-rules", "tests/security-frontend", "tests/security-p0"]
 assert sum(step.get("run") == "node tests/security-p0/run.mjs" for step in job["steps"]) == 1
 assert (root / "tests/security-rules/manual-validation.mjs").is_file()

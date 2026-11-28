@@ -155,3 +155,41 @@ Registry leído; sin skill pertinente forzada. Engram no disponible: decisiones,
 bugs, evidencia y próximos pasos quedan aquí. Próximo paso: revisar el patch;
 commit/push requieren nueva instrucción. Rollout requiere históricos/staging y
 artefactos compatibles trazables por separado.
+
+## Integración selectiva del contrato de arranque — 2026-11-28
+
+Autorización: manifiestos runtime API + preflight/cold start + workflow manual,
+commit/push sólo a feature/landing-page y ejecución de CI. Engram no disponible.
+Base revisada: 2aec04aa3a9a3fb6fc88be0742802440c4a872df, igual a origin al comenzar.
+
+Se agregan al manifiesto RAÍZ únicamente ocho imports directos del grafo backend:
+@google-cloud/secret-manager 5.6.0, axios 1.21.0, express 5.3.0,
+firebase-admin 12.7.0, imapflow 1.7.8, nodemailer 9.1.1, pino 8.21.0, uuid 9.0.1.
+Versiones exactas del lock local previamente probado; lock candidato regenerado
+desde HEAD en copia temporal, npm 10.8.2/Node 22.23.5, sin lifecycle scripts.
+Scripts, dependencias frontend y devDependencies directas de HEAD conservados.
+La resolución backend agrega 181 entradas y actualiza transitivas compartidas;
+no se seleccionan las adiciones frontend/scripts del manifiesto local ajeno.
+
+Control negativo repetido: fuentes/lock exactos 2aec04a, npm ci producción exit 0,
+import real exit 1/MODULE_NOT_FOUND express (fixture ejstore-api-boot-pHuTq6).
+Snapshot positivo limpio: 48 fuentes, instalación raíz --omit=dev --ignore-scripts,
+52 handlers reales, Admin SDK real/una app, health200, sin auth401, CORS204,
+Origin externo403, desconocida404, cero conexiones externas intentadas.
+Proyecto demo y loopback efímero; sin credenciales, ADC, .env ni DB real.
+Preflight 7/7; candidate31, handlers26, P0 emuladores78, frontend216,
+TypeScript/import closure, HTTP runtime19 y checker YAML/Bash PASS.
+
+Workflow sólo workflow_dispatch/contents:read, checkout con historial para los
+controles negativos; instala paquetes raíz en fixture por lock sin scripts.
+Los gates anteriores conservan sus fuentes; no se incluye legacy cleanup/planner.
+El readiness histórico aún muestra su mapping anidado antiguo: no es el instalador
+usado por el gate nuevo y no prueba el contrato raíz ni un artefacto.
+
+Antes del push: Vercel rootDirectory=null, Node22.x, exclusión nativa de la rama
+false e Ignored Build Step limitado a preview/feature/landing-page verificados.
+18 deployments; producción sigue dpl_GWKcp2qDRvAN5yKPY9iNqoLAazWc READY.
+CI remoto y comparación posterior se registrarán al completar la ejecución.
+NO-GO release: prueba fuentes/instalación/arranque aislado, no artefacto Vercel ni
+env remoto. El preview viejo no fue reparado ni redesplegado. Sin build/deploy,
+promote/rollback, cambios de main/env remotas, pagos/datos reales ni subagentes.

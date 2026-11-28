@@ -27,6 +27,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Setup Node 22
         uses: actions/setup-node@v4
@@ -53,6 +54,15 @@ jobs:
             printf 'A successful run verifies source tests only. No verified release artifact exists here.\n'
           } >> "$GITHUB_STEP_SUMMARY"
           java -version
+
+      - name: Committed API source preflight (not an artifact gate)
+        run: node tests/security-rules/api-source-preflight.cjs --ref "$GITHUB_SHA" --root-directory .
+
+      - name: API source preflight regressions
+        run: node --test tests/security-rules/api-source-preflight.test.cjs
+
+      - name: Locked API cold start (real packages, no application network)
+        run: node tests/security-rules/api-boot.cjs --ref "$GITHUB_SHA"
 
       - name: Install locked isolated dependencies without lifecycle scripts
         run: |
@@ -90,6 +100,6 @@ jobs:
 
       - name: Validation complete — release remains NO-GO
         run: |
-          printf '\nCandidate (31), handlers/registry/public links (26), P0 + optional Wompi (75 emulator regressions), frontend (200 across all three configured projects, including historical contracts), focused TypeScript/import closure, HTTP runtime (19) and readiness inspection passed.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '\nAPI preflight (7 regressions), locked production cold start (52 real handlers), candidate (31), handlers/registry/public links (26), P0 + optional Wompi (78 emulator regressions), frontend (216 across all three configured projects, including historical contracts), focused TypeScript/import closure, HTTP runtime (19) and readiness inspection passed.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'Baseline characterization was not run as a security gate.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'NO-GO: API/frontend artifacts, provenance, staging/domain matrix, legacy and historical compatibility still require separate verification and authorization.\n' >> "$GITHUB_STEP_SUMMARY"
