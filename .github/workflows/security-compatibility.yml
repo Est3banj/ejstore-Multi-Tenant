@@ -98,8 +98,12 @@ jobs:
       - name: Read-only readiness inspection (release remains blocked)
         run: node tests/security-rules/manual-validation.mjs readiness
 
+      - name: Frozen candidate source gate and explicit release NO-GO
+        run: node tests/security-rules/release-source-ci.cjs
+
       - name: Validation complete — release remains NO-GO
         run: |
-          printf '\nAPI preflight (7 regressions), locked production cold start (52 real handlers), candidate (31), handlers/registry/public links (26), P0 + optional Wompi (78 emulator regressions), frontend (216 across all three configured projects, including historical contracts), focused TypeScript/import closure, HTTP runtime (19) and readiness inspection passed.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '\nAPI preflight (7 regressions), locked production cold start (52 real handlers), candidate (31), handlers/registry/public links (26), P0 + optional Wompi (78 emulator regressions), frontend (216 across all three configured projects, including historical contracts), focused TypeScript/import closure, HTTP runtime (20) and readiness inspection passed.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Frozen candidate: 14 validator tests including 20 HTTP + 12 public links; exact checked-out source hashes PASS, releaseReady=false, final release exit 1 asserted.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'Baseline characterization was not run as a security gate.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'NO-GO: API/frontend artifacts, provenance, staging/domain matrix, legacy and historical compatibility still require separate verification and authorization.\n' >> "$GITHUB_STEP_SUMMARY"

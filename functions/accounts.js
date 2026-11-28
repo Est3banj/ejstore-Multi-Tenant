@@ -110,6 +110,8 @@ async function getPublicAccount(data, context) {
     return {
       success: true,
       account: {
+        // Older clients enumerate this field unconditionally. Never copy stored secrets.
+        credential: {},
         serviceName: link.serviceName || 'Servicio',
         status: 'active',
         createdAt: link.createdAt,

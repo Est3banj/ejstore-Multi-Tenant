@@ -53,6 +53,9 @@ assert [step.get("run") for step in job["steps"] if step["name"].startswith("Loc
     'node tests/security-rules/api-boot.cjs --ref "$GITHUB_SHA"',
 ]
 assert installs == ["tests/security-tools", "tests/security-rules", "tests/security-frontend", "tests/security-p0"]
+assert [step.get("run") for step in job["steps"] if step["name"] == "Frozen candidate source gate and explicit release NO-GO"] == [
+    'node tests/security-rules/release-source-ci.cjs',
+]
 assert sum(step.get("run") == "node tests/security-p0/run.mjs" for step in job["steps"]) == 1
 assert (root / "tests/security-rules/manual-validation.mjs").is_file()
 for package in installs:

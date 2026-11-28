@@ -5,6 +5,8 @@ const DEFAULT_ORIGINS = [
   // por origin; sin este origen el panel-admin no puede hablar con la API
   // aunque el env ALLOWED_ORIGINS no esté actualizado en Vercel).
   'https://admin.ejstreaming.shop',
+  // Storefront origin verified from the public site; keep exact matching.
+  'https://ejstreaming.shop',
 ];
 
 function getAllowedOrigins() {

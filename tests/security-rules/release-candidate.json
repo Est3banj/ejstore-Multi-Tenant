@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "baseCommit": "a92aff75d1fd58b07bf89d909b0d0ecfa39ca74d",
+  "status": "SELECTED_SOURCE_ONLY_NOT_BUILT",
+  "selectedPatchSha256": "396e6f176eee388c11728e21c44b92c7a23e7ceb7a7ce590c73f6fba6e74bc35",
+  "sourcePolicy": "Validate checked-out HEAD against frozen input hashes; baseCommit plus overlays reconstructs the reviewed source. Manifest, tooling and generated evidence are not self-hashed release inputs.",
+  "rootDirectory": ".",
+  "nodeMajor": "22",
+  "overlays": [
+    {
+      "path": "api/src/config.js",
+      "before": "  'https://admin.ejstreaming.shop',\n",
+      "after": "  'https://admin.ejstreaming.shop',\n  // Storefront origin verified from the public site; keep exact matching.\n  'https://ejstreaming.shop',\n"
+    },
+    {
+      "path": "functions/accounts.js",
+      "before": "      account: {\n        serviceName:",
+      "after": "      account: {\n        // Older clients enumerate this field unconditionally. Never copy stored secrets.\n        credential: {},\n        serviceName:"
+    },
+    {
+      "path": "tests/security-rules/runtime.test.cjs",
+      "before": "  'https://admin.ejstreaming.shop',\n",
+      "after": "  'https://admin.ejstreaming.shop',\n  'https://ejstreaming.shop',\n"
+    },
+    {
+      "path": "tests/security-rules/runtime.test.cjs",
+      "before": "  assert.deepEqual(Object.keys(response.body.result.account).sort(), ['serviceName', 'status', 'createdAt', 'expiresAt'].sort());",
+      "after": "  assert.deepEqual(Object.keys(response.body.result.account).sort(), ['credential', 'serviceName', 'status', 'createdAt', 'expiresAt'].sort());\n  assert.deepEqual(response.body.result.account.credential, {});"
+    }
+  ],
+  "expected": {
+    "rootLockSha256": "70a76b5afe7f66cf82a75cd3451e63d90f1899df264adc7ad85580dda8f3fa18",
+    "apiSourcesSha256": "46ca530a1575619bee4324bea6fbafe56841d4e288ad3fa6ca0109f9d34f12b1",
+    "frontendInputsSha256": "333ad7cc18843b7d045cff5e311541934b8b16f046551e7f804141db1df2eafe",
+    "releaseTestsSha256": "44aecab83c1349a2707224b72a8cac92d7a4baff2179ed0e888257778c50bded"
+  },
+  "environment": {
+    "apiRequired": ["FIREBASE_SERVICE_ACCOUNT"],
+    "apiConditional": {
+      "ALLOWED_ORIGINS": "Additive exact CSV for tenant custom origins; main/admin covered by selected source",
+      "GOOGLE_CLOUD_PROJECT": "Emulator project/other GCP features; not a service-account alias",
+      "VERCEL": "Platform system variable; bypasses optional monitoring import",
+      "FF_API_KEY": "FreeFire feature only",
+      "TELEGRAM_BOT_TOKEN": "Telegram feature only",
+      "TELEGRAM_BOT_USERNAME": "Telegram feature only",
+      "TELEGRAM_WEBHOOK_SECRET": "Telegram webhook only",
+      "SKIP_GCP_MONITORING": "Monitoring feature only"
+    },
+    "frontendBuildRequired": ["VITE_FIREBASE_API_KEY", "VITE_FIREBASE_AUTH_DOMAIN", "VITE_FIREBASE_PROJECT_ID", "VITE_FIREBASE_STORAGE_BUCKET", "VITE_FIREBASE_MESSAGING_SENDER_ID", "VITE_FIREBASE_APP_ID"],
+    "frontendApi": {"name": "VITE_API_URL", "default": "relative /api; Firebase hosting HEAD rewrites to index.html, not API", "requireExplicitForFirebaseHosting": true},
+    "frontendOptional": ["VITE_FIREBASE_MEASUREMENT_ID"],
+    "forbiddenProductionNames": ["FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST"],
+    "tenantSecrets": "Wompi and SMTP tenant configuration is not a platform-global environment requirement; values not inspected"
+  },
+  "remoteObservation": {
+    "observedAt": "2026-11-28T23:31:29.275Z",
+    "project": "ejstore-api",
+    "rootDirectory": null,
+    "nodeVersion": "22.x",
+    "systemEnvsExposed": true,
+    "productionEnvNames": ["ALLOWED_ORIGINS", "FF_API_KEY", "SKIP_GCP_MONITORING", "TELEGRAM_WEBHOOK_SECRET", "TELEGRAM_BOT_USERNAME", "TELEGRAM_BOT_TOKEN", "GOOGLE_CLOUD_PROJECT", "FIREBASE_SERVICE_ACCOUNT"],
+    "productionDeployment": "dpl_GWKcp2qDRvAN5yKPY9iNqoLAazWc",
+    "credentialFormatPermissionsProject": "NOT_VERIFIED",
+    "frontendBuildEnvironment": "NOT_VERIFIED"
+  },
+  "compatibility": {
+    "legacyConsumerEvidence": "STAGE4.md: Continuación consumidores efectivos; public assets observed 2026-11-28, not a new observation",
+    "publicResponse": "Empty credential object preserves old enumeration; metadata/code only, no password/PIN delivery added",
+    "oldSdkLinkWriter": "BLOCKED: can still create ambiguous references; update or freeze before strict resolver rollout",
+    "legacyFunctions": "UNKNOWN: 37 historical ACTIVE metadata entries; deployed behavior/source not certified",
+    "legacyLinkInventory": "STALE: two expired as of 2026-11-28T16:11:25Z; no new database reads",
+    "contract": "BLOCKED: all writers/old tabs, fresh authorized metadata dry-run and separate approval required"
+  },
+  "artifacts": {"api": "MISSING_VERIFIED_PROVENANCE", "frontend": "MISSING_VERIFIED_PROVENANCE", "reuseLocalDistOrVercelOutput": false},
+  "rollback": {"recoveredDeployment": "dpl_GWKcp2qDRvAN5yKPY9iNqoLAazWc", "eligibleAfterContract": false, "forbiddenPreviewCommit": "6dd1d1afb3c1115403686707e5b12fc2073f7067"},
+  "procedure": "STAGE4.md#release-congelada-compatible--2026-11-28"
+}

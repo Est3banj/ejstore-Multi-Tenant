@@ -11,6 +11,7 @@ const origins = [
   'https://ejstore-web.web.app',
   'https://ejstore-web.firebaseapp.com',
   'https://admin.ejstreaming.shop',
+  'https://ejstreaming.shop',
 ];
 
 // Run the actual root wrapper, index, app, middleware, config and registry.
@@ -111,7 +112,8 @@ test('real public account handler remains anonymous and returns only existing co
   assert.equal(response.status, 200);
   assert.equal(response.body.result.success, true);
   assert.deepEqual(Object.keys(response.body.result).sort(), ['success', 'account', 'lastEmail'].sort());
-  assert.deepEqual(Object.keys(response.body.result.account).sort(), ['serviceName', 'status', 'createdAt', 'expiresAt'].sort());
+  assert.deepEqual(Object.keys(response.body.result.account).sort(), ['credential', 'serviceName', 'status', 'createdAt', 'expiresAt'].sort());
+  assert.deepEqual(response.body.result.account.credential, {});
   assert.equal(response.text.includes('FICTIONAL'), false);
   assert.equal(response.text.includes('NEVER-RETURN'), false);
   assert.equal(response.headers['cache-control'], 'private, no-store');

@@ -11,7 +11,7 @@ const gates = {
   runtime: ['run', 'test:runtime', '--prefix', 'tests/security-rules'],
   readiness: null,
 };
-const counts = { candidate: 31, handlers: 26, runtime: 19 };
+const counts = { candidate: 31, handlers: 26, runtime: 20 };
 const selected = process.argv.slice(2);
 if (selected.length === 0) selected.push(...Object.keys(gates));
 assert.ok(selected.every(name => Object.hasOwn(gates, name)), 'Unknown validation gate');
