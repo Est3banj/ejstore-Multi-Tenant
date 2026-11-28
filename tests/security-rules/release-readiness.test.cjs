@@ -140,6 +140,7 @@ test('selected CORS covers main/admin exactly and preserves additive custom doma
   for (const origin of ['*', 'https://evil.ejstreaming.shop', 'https://ejstreaming.shop.evil.invalid', 'http://localhost:5173']) assert.equal(origins.includes(origin), false);
 });
 test('existing HTTP and link suites execute against a selected frozen source copy', () => {
+  mkdirSync(join(tmpdir(), 'opencode'), { recursive: true });
   const fixture = mkdtempSync(join(tmpdir(), 'opencode', 'release-compat-'));
   const suites = ['tests/security-rules/runtime.test.cjs', 'tests/security-rules/public-links.test.cjs'];
   for (const name of [...Object.keys(candidate.files), 'api/package-lock.json', ...suites]) {

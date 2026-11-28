@@ -9,7 +9,8 @@ if (process.env.GITHUB_SHA) assert.equal(sha, process.env.GITHUB_SHA);
 function run(args, status) {
   const result = spawnSync(process.execPath, args, {
     cwd: root, encoding: 'utf8', timeout: 120000, maxBuffer: 16 * 1024 * 1024,
-    env: { PATH: process.env.PATH, ...(process.env.GITHUB_SHA ? { GITHUB_SHA: process.env.GITHUB_SHA } : {}) },
+    env: { PATH: process.env.PATH, ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}),
+      ...(process.env.GITHUB_SHA ? { GITHUB_SHA: process.env.GITHUB_SHA } : {}) },
   });
   process.stdout.write(result.stdout || '');
   process.stderr.write(result.stderr || '');
