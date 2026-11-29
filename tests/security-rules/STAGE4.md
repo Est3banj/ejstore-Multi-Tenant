@@ -240,3 +240,71 @@ Siguiente fase finita: artefactos API/frontend/eventos con procedencia verificab
 entorno/permisos target y plan de corte existente. SOURCE PASS no habilita release.
 Sin build/deploy/rollback/promote, cambios main/env/IAM, datos/pagos productivos,
 PR, force/amend/reset/stash, bypass Vercel ni subdelegación.
+
+## Artefacto API Linux x64 verificado — 2026-11-29
+
+Autorización explícita: generar y verificar API en runner GitHub Actions Linux
+aislado, sin publicación automática. Fuente exacta e inalterada:
+`ca87f97ed8b3047374f929b103c565f4d24803e2`, árbol
+`465fc84231a08d0cd4b16d468f47e10e6e45ba6c`. Prueba previa de fuente:
+run `46211804904`, workflow manual, conclusión success y gates comprobados por API
+GitHub de sólo lectura. Engram no disponible: esta nota y SESSION.md temporal
+conservan los resultados.
+
+Se amplía el workflow manual ya registrado, con `generate_linux_api` booleano
+false por defecto y fuente limitada al SHA autorizado. Validación conserva sus
+gates originales; el job de artefacto requiere opt-in y `workflow_dispatch`.
+Checkout de receta y fuente en directorios separados sin credenciales persistidas.
+El token GitHub read-only sólo se proporciona al paso de consulta de CI previa;
+instaladores, CLI y aplicación reciben un entorno allowlisted sin ese token ni
+credenciales Vercel/Firebase. HOME aislado y settings locales no secretos evitan
+link/pull. Herramientas separadas por lock; npm ci --ignore-scripts, sin hooks
+de aplicación. No se instala tooling global.
+
+Receta inicial `202128f`; el primer run `46216057917` compiló pero rechazó el
+artefacto por ejemplos `/Users/stephen` en comentarios del SDK oficial Storage.
+La corrección `be336f505f96aa31d2b482b402bd8e014067d3a0` distingue esos comentarios
+de referencias al workspace original. Cinco regresiones offline y checker
+YAML/Bash PASS; se conserva el aislamiento efectivo de módulos del smoke.
+
+Run final: https://github.com/Est3banj/ejstore-Multi-Tenant/actions/runs/46216176930
+(attempt 1, success). Ubuntu 24.04 Linux x64, Node v22.23.5, npm 10.9.9,
+Vercel CLI 53.3.2, builder @vercel/node 5.7.17 observado en builds.json y su
+descriptor instalado. Receta distinta de la fuente, registrada en manifest.
+Comando local al runner: `vercel build --prod --standalone --non-interactive`.
+Frontend no recompilado; su archivo estático previo permanece como evidencia
+independiente. No se afirma reproducibilidad binaria entre npm/plataformas.
+
+Output API v3 relocalizado, fuente original ocultada antes del arranque: runtime
+nodejs22.x y architecture x86_64; dependencias cargadas exclusivamente desde el
+artefacto, SDK Admin real, 52 handlers reales. Health 200, sin sesión 401,
+CORS apex/admin/Hosting 204, origen ajeno 403, ruta inexistente 404,
+recuperación privada 401 y capability malformada 404 con private/no-store.
+Cero intentos de conexión externa. Configuración SDK demo sintética, sin lectura
+o escritura de datos ni ejecución financiera.
+
+Artifact GitHub `15292061273`, nombre `linux-api-ca87-46216176930-1`, ZIP
+3536152 bytes, digest verificado tras descarga:
+`sha256:78f12957ef67234d59d5782a1844beb372fb9d449794781ca5849ee0f91381b9`.
+Retención GitHub: 14 días. Archivo interno `api-build-output.tar.gz`, 3456081
+bytes, SHA256 `865c7840f453247e8bd4319ac520d4fb3c6e531f4d772a24c311719b8f6fdf9a`.
+1645 archivos cotejados con inventario SHA256; los 48 módulos fuente coinciden
+byte por byte con los objetos Git ca87. Cero binarios nativos, enlaces externos,
+archivos privados de entorno o payloads PEM privados completos detectados.
+
+Evidencia descargada y verificación independiente:
+`/var/folders/zq/6h6qz_616b371m8v3q93wklh0000gn/T/opencode/linux-api-evidence/`.
+Incluye ZIP original, manifest, source-ci-proof, preflight, packaged-smoke,
+inventario de archivos y download-verification.json.
+
+Se trabajó en worktree limpio temporal y se publicaron commits únicamente a
+feature/landing-page: el árbol original conserva HEAD ca87 y sus 2256 rutas,
+incluidos cambios dirty y archivos ignorados del snapshot anterior, sin cambios
+de bytes/modos. main remoto conserva 69c4ecd41c1830f5942fd0e75c032ea2cce89428.
+Comparación read-only antes/después: mismos 18 deployments, alias productivo
+en dpl_GWKcp2qDRvAN5yKPY9iNqoLAazWc, health 200; cero deployments nuevos.
+
+Resultado: API empaquetada calificada en Linux x64. `releaseReady=false`:
+IAM remoto, matriz de dominios, eventos y corte/migración siguen fuera de esta
+calificación. Sin deploy/promote/rollback, PR, modificación de main, secretos,
+entornos remotos, pagos o datos productivos; sin subdelegación.
