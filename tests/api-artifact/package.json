@@ -1,0 +1,6 @@
+{
+  "name": "ejstore-isolated-api-artifact-tools",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": { "vercel": "53.3.2" }
+}

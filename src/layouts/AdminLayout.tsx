@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
-import { logout } from '../services/auth';
-import { Menu, X, LayoutDashboard, Package, Image, FileText, Settings, LogOut, LucideIcon, Gift, Wallet, Users, Store } from 'lucide-react';
+import { adminLogout } from '../services/auth';
+import { Menu, X, LayoutDashboard, Package, Image, FileText, Settings, LogOut, LucideIcon, Gift, Wallet, Users, Store, Ticket, Mail, UserCheck } from 'lucide-react';
+import MeshBackground from '../components/MeshBackground';
 
 interface MenuItem {
   path: string;
@@ -11,7 +12,7 @@ interface MenuItem {
 }
 
 const AdminLayout = (): JSX.Element => {
-  const { user, role } = useAuthStore();
+  const { adminUser, role } = useAuthStore();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -19,8 +20,8 @@ const AdminLayout = (): JSX.Element => {
 
   const handleLogout = async (): Promise<void> => {
     try {
-      await logout();
-      navigate('/admin/login');
+      await adminLogout();
+      navigate('/login');
     } catch (error) {
       console.error('Error logging out:', error);
     }
@@ -33,10 +34,14 @@ const AdminLayout = (): JSX.Element => {
 
   const menuItems: MenuItem[] = [
     { path: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { path: '/admin/clientes', label: 'Clientes', icon: UserCheck },
     { path: '/admin/services', label: 'Servicios', icon: Package },
     { path: '/admin/banners', label: 'Banners', icon: Image },
     { path: '/admin/roulette', label: 'Ruleta', icon: Gift },
     { path: '/admin/recargas', label: 'Recargas', icon: Wallet },
+    { path: '/admin/tickets', label: 'Tickets', icon: Ticket },
+    { path: '/admin/resellers', label: 'Subdistribuidores', icon: Users },
+    { path: '/admin/email-config', label: 'Correo Madre', icon: Mail },
     { path: '/admin/terms', label: 'Términos', icon: FileText },
     { path: '/admin/settings', label: 'Configuración', icon: Settings }
   ];
@@ -48,14 +53,15 @@ const AdminLayout = (): JSX.Element => {
 
   const isSuperadmin = role === 'superadmin';
 
-  if (!user) {
+  if (!adminUser) {
     return <></>;
   }
 
   const isActive = (path: string) => location.pathname === path;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-black via-dark-100 to-black flex">
+    <div className="min-h-screen bg-black flex">
+      <MeshBackground />
       {/* Mobile Header */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-50 glass-dark border-b border-white/10 p-4 flex items-center justify-between">
         <h1 className="text-xl font-bold gradient-text">Admin</h1>
@@ -87,7 +93,7 @@ const AdminLayout = (): JSX.Element => {
       >
         <div className="p-6 border-b border-white/10 flex-shrink-0">
           <h2 className="text-2xl font-bold gradient-text">Panel Admin</h2>
-          <p className="text-white/50 text-sm mt-1 truncate">{user.email}</p>
+          <p className="text-white/50 text-sm mt-1 truncate">{adminUser.email}</p>
         </div>
 
         <nav className="flex-1 overflow-y-auto p-4 space-y-1">
@@ -99,7 +105,7 @@ const AdminLayout = (): JSX.Element => {
                 to={item.path}
                 className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition-all ${
                   isActive(item.path)
-                    ? 'bg-primary-600 text-white'
+                    ? 'bg-white/10 text-white'
                     : 'text-white/70 hover:text-white hover:bg-white/5'
                 }`}
               >
@@ -112,7 +118,7 @@ const AdminLayout = (): JSX.Element => {
           {isSuperadmin && (
             <>
               <div className="pt-4 pb-2">
-                <span className="text-xs font-bold text-yellow-500 uppercase tracking-wider px-4">
+                <span className="text-xs font-bold text-white/40 uppercase tracking-wider px-4">
                   Superadmin
                 </span>
               </div>
@@ -124,8 +130,8 @@ const AdminLayout = (): JSX.Element => {
                     to={item.path}
                     className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition-all ${
                       isActive(item.path)
-                        ? 'bg-yellow-600 text-white'
-                        : 'text-yellow-400 hover:text-yellow-300 hover:bg-white/5'
+                        ? 'bg-white/10 text-white'
+                        : 'text-white/50 hover:text-white hover:bg-white/5'
                     }`}
                   >
                     <Icon size={20} />
@@ -152,7 +158,6 @@ const AdminLayout = (): JSX.Element => {
       <main 
         ref={mainRef}
         className="flex-1 min-h-screen overflow-y-auto pointer-events-auto"
-        style={{ position: 'relative', zIndex: 0 }}
       >
         <div className="md:pt-0 pt-16">
           <Outlet />

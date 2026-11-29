@@ -2,6 +2,22 @@ name: Manual security and compatibility (no release)
 
 on:
   workflow_dispatch:
+    inputs:
+      generate_linux_api:
+        description: 'Generate and verify API only in isolated Linux (no release)'
+        type: boolean
+        default: false
+      artifact_source_sha:
+        description: 'Approved immutable source (only ca87 is authorized)'
+        type: string
+        default: ca87f97ed8b3047374f929b103c565f4d24803e2
+      artifact_target:
+        description: 'Build output target only; never deploys'
+        type: choice
+        options:
+          - preview
+          - production
+        default: preview
 
 permissions:
   contents: read
@@ -12,6 +28,7 @@ concurrency:
 
 jobs:
   validation:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.generate_linux_api }}
     name: Isolated security and compatibility / Node 22
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -27,6 +44,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Setup Node 22
         uses: actions/setup-node@v4
@@ -54,12 +72,22 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           java -version
 
+      - name: Committed API source preflight (not an artifact gate)
+        run: node tests/security-rules/api-source-preflight.cjs --ref "$GITHUB_SHA" --root-directory .
+
+      - name: API source preflight regressions
+        run: node --test tests/security-rules/api-source-preflight.test.cjs
+
+      - name: Locked API cold start (real packages, no application network)
+        run: node tests/security-rules/api-boot.cjs --ref "$GITHUB_SHA"
+
       - name: Install locked isolated dependencies without lifecycle scripts
         run: |
           set -euo pipefail
           npm ci --prefix tests/security-tools --ignore-scripts --no-audit --no-fund
           npm ci --prefix tests/security-rules --ignore-scripts --no-audit --no-fund
           npm ci --prefix tests/security-frontend --ignore-scripts --no-audit --no-fund
+          npm ci --prefix tests/security-p0 --ignore-scripts --no-audit --no-fund
           printf '%s\n' "$GITHUB_WORKSPACE/tests/security-tools/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Prepare official Firestore emulator runtime (download only)
@@ -75,17 +103,68 @@ jobs:
       - name: Handler and exact registry gate
         run: node tests/security-rules/manual-validation.mjs handlers
 
+      - name: P0 regressions against real demo Firestore and Auth emulators
+        run: node tests/security-p0/run.mjs
+
       - name: Frontend compatibility gate
         run: node tests/security-rules/manual-validation.mjs frontend
 
       - name: Real Express HTTP runtime gate (synthetic Admin boundaries)
         run: node tests/security-rules/manual-validation.mjs runtime
 
+      - name: Selective legacy notification events (synthetic SDK and transports)
+        run: node --require ./tests/security-rules/loopback-only.cjs --test tests/security-rules/notification-events.test.cjs
+
       - name: Read-only readiness inspection (release remains blocked)
         run: node tests/security-rules/manual-validation.mjs readiness
 
+      - name: Frozen candidate source gate and explicit release NO-GO
+        run: node tests/security-rules/release-source-ci.cjs
+
       - name: Validation complete — release remains NO-GO
         run: |
-          printf '\nCandidate, handlers/registry, frontend, HTTP runtime and readiness inspection passed.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '\nAPI preflight (7 regressions), locked production cold start (52 real handlers), candidate (31), handlers/registry/public links (29), P0 + optional Wompi (78 emulator regressions), frontend (238 across all three configured projects, including historical contracts), App TypeScript/import closure, HTTP runtime (23), selective notification events (5) and readiness inspection passed.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Frozen candidate: 14 validator tests including 23 HTTP + 15 public links; exact checked-out source hashes PASS, releaseReady=false, final release exit 1 asserted.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'Baseline characterization was not run as a security gate.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'NO-GO: API/frontend artifacts, provenance, staging/domain matrix, legacy and historical compatibility still require separate verification and authorization.\n' >> "$GITHUB_STEP_SUMMARY"
+
+  linux_api:
+    name: Manual Linux x64 API artifact only
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_linux_api == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout committed recipe
+        uses: actions/checkout@v4
+        with:
+          path: recipe
+          persist-credentials: false
+      - name: Verify immutable source and successful prior validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_SOURCE: ${{ inputs.artifact_source_sha }}
+        run: python3 recipe/tests/api-artifact/recipe.py proof
+      - name: Checkout approved source separately
+        uses: actions/checkout@v4
+        with:
+          ref: ca87f97ed8b3047374f929b103c565f4d24803e2
+          path: candidate-sources
+          persist-credentials: false
+      - name: Setup exact official Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Generate and verify standalone API only
+        env:
+          ARTIFACT_TARGET: ${{ inputs.artifact_target }}
+        run: python3 recipe/tests/api-artifact/recipe.py build
+      - name: Upload verified API and provenance only
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-api-ca87-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14

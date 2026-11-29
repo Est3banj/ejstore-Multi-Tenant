@@ -6,9 +6,11 @@ import {
   updateBanner,
   deleteBanner
 } from '../../services/firestore';
+import { adminDb } from '../../services/firebase';
 import { uploadImage } from '../../services/storage';
 import { validateImageUrl } from '../../utils/validation';
 import Modal from '../../components/Modal';
+import Loader from '../../components/Loader';
 import { motion } from 'framer-motion';
 import { Plus, Edit, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react';
 
@@ -41,7 +43,7 @@ const Banners = () => {
   const loadBanners = async () => {
     if (!tenantId) return;
     try {
-      const data = await getAllBanners(tenantId);
+      const data = await getAllBanners(tenantId, adminDb);
       setBanners(data);
     } catch (error) {
       console.error('Error loading banners:', error);
@@ -134,9 +136,9 @@ const Banners = () => {
       };
 
       if (editingBanner) {
-        await updateBanner(editingBanner.id, bannerData, tenantId);
+        await updateBanner(editingBanner.id, bannerData, tenantId, adminDb);
       } else {
-        await createBanner(bannerData, tenantId);
+        await createBanner(bannerData, tenantId, adminDb);
       }
 
       await loadBanners();
@@ -153,7 +155,7 @@ const Banners = () => {
   const handleDelete = async (id) => {
     if (window.confirm('¿Estás seguro de eliminar este banner?')) {
       try {
-        await deleteBanner(id, tenantId);
+        await deleteBanner(id, tenantId, adminDb);
         await loadBanners();
         await refreshBanners();
       } catch (error) {
@@ -165,7 +167,7 @@ const Banners = () => {
 
   const toggleActive = async (banner) => {
     try {
-      await updateBanner(banner.id, { active: !banner.active }, tenantId);
+      await updateBanner(banner.id, { active: !banner.active }, tenantId, adminDb);
       await loadBanners();
       await refreshBanners();
     } catch (error) {
@@ -174,7 +176,7 @@ const Banners = () => {
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center min-h-screen"><div className="loader"></div></div>;
+    return <Loader />;
   }
 
   return (
@@ -195,7 +197,7 @@ const Banners = () => {
             animate={{ opacity: 1, y: 0 }}
             className={`glass rounded-xl overflow-hidden ${!banner.active ? 'opacity-50' : ''}`}
           >
-            <div className="h-48 bg-gradient-to-br from-primary-500/10 to-red-600/5 flex items-center justify-center overflow-hidden">
+            <div className="h-48 bg-gradient-to-br from-white/5 to-white/10 flex items-center justify-center overflow-hidden">
               {banner.image ? (
                 <img src={banner.image} alt={banner.title || 'Banner'} className="w-full h-full object-cover" />
               ) : (

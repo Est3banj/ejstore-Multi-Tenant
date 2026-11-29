@@ -1,8 +1,16 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
-import { getStorage, connectStorageEmulator } from 'firebase/storage';
-import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
+import { getFunctions } from 'firebase/functions';
+import {
+  getAnalytics,
+  isSupported,
+  logEvent as firebaseLogEvent,
+  settings as analyticsSettings,
+  type Analytics
+} from 'firebase/analytics';
+import { analyticsPrivacy, hasCapabilityParams } from './analyticsPrivacy';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -16,20 +24,44 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 
+// Second Firebase app for admin sessions (isolated from user auth)
+const adminApp = initializeApp(firebaseConfig, 'admin');
+
 // Initialize services
 export const auth = getAuth(app);
+export const adminAuth = getAuth(adminApp);
+export const adminDb = getFirestore(adminApp);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
 export const functions = getFunctions(app, 'us-central1');
+export const adminFunctions = getFunctions(adminApp, 'us-central1');
 
-// Conectar a emuladores locales en desarrollo
-if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-  connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, 'localhost', 8080);
-  connectStorageEmulator(storage, 'localhost', 9199);
-  connectFunctionsEmulator(functions, 'localhost', 5001);
-  console.log('🔥 Conectado a Firebase Emulators (localhost)');
+// GA4: init lazy/async. isSupported() resuelve false en entornos sin soporte
+// (SSR, algunos webviews) y nunca debe tirar. Sin VITE_FIREBASE_MEASUREMENT_ID
+// (dev/local sin GA) no se inicializa nada.
+let analytics: Analytics | null = null;
+if (import.meta.env.VITE_FIREBASE_MEASUREMENT_ID && analyticsPrivacy?.allowed()) {
+  analyticsPrivacy.registerMeasurement(import.meta.env.VITE_FIREBASE_MEASUREMENT_ID);
+  (window as unknown as Record<string, unknown>).ejstoreGtag = analyticsPrivacy.gtag;
+  isSupported()
+    .then((supported) => {
+      if (supported && analyticsPrivacy?.allowed()) {
+        analyticsSettings({ gtagName: 'ejstoreGtag' });
+        analytics = getAnalytics(app);
+      }
+    })
+    .catch(() => {});
 }
 
-export default app;
+// Wrapper seguro para el resto de la app: no-op si analytics no está
+// disponible y jamás lanza — GA4 nunca puede romper el flujo del usuario.
+export const logAnalyticsEvent = (name: string, params?: Record<string, unknown>): void => {
+  if (!analytics || !analyticsPrivacy?.allowed() || hasCapabilityParams(params)) return;
+  try {
+    firebaseLogEvent(analytics, name, params);
+  } catch {
+    // silencioso: el tracking es best-effort
+  }
+};
 
+export default app;

@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getTerms, updateTerms } from '../../services/firestore';
+import { adminDb } from '../../services/firebase';
 import { motion } from 'framer-motion';
 import { Save } from 'lucide-react';
+import Loader from '../../components/Loader';
 
 const Terms = () => {
   const { refreshTerms, tenant, userTenantId } = useApp();
@@ -22,7 +24,7 @@ const Terms = () => {
   const loadTerms = async () => {
     if (!tenantId) return;
     try {
-      const termsData = await getTerms(tenantId);
+      const termsData = await getTerms(tenantId, adminDb);
       setContent(termsData);
     } catch (error) {
       console.error('Error loading terms:', error);
@@ -36,7 +38,7 @@ const Terms = () => {
     setSaving(true);
     setSaved(false);
     try {
-      await updateTerms(tenantId, content);
+      await updateTerms(tenantId, content, adminDb);
       await refreshTerms();
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
@@ -49,7 +51,7 @@ const Terms = () => {
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center min-h-screen"><div className="loader"></div></div>;
+    return <Loader />;
   }
 
   return (
@@ -93,7 +95,7 @@ const Terms = () => {
 
       <div className="mt-8 glass p-6 rounded-xl">
         <h2 className="text-2xl font-bold mb-4 text-white">Vista Previa</h2>
-        <div className="bg-slate-800 p-6 rounded-lg">
+        <div className="bg-white/5 p-6 rounded-lg">
           <div className="text-white/80 whitespace-pre-wrap">
             {content || 'No hay contenido aún...'}
           </div>
