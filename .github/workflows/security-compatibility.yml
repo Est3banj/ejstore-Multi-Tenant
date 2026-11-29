@@ -11,6 +11,13 @@ on:
         description: 'Approved immutable source (only ca87 is authorized)'
         type: string
         default: ca87f97ed8b3047374f929b103c565f4d24803e2
+      artifact_target:
+        description: 'Build output target only; never deploys'
+        type: choice
+        options:
+          - preview
+          - production
+        default: preview
 
 permissions:
   contents: read
@@ -151,6 +158,8 @@ jobs:
         with:
           node-version: '22.23.5'
       - name: Generate and verify standalone API only
+        env:
+          ARTIFACT_TARGET: ${{ inputs.artifact_target }}
         run: python3 recipe/tests/api-artifact/recipe.py build
       - name: Upload verified API and provenance only
         uses: actions/upload-artifact@v4

@@ -42,6 +42,13 @@ def write(name, value):
     (EVIDENCE / name).write_text(json.dumps(value, indent=2) + "\n")
 
 
+def build_command(cli, target):
+    assert target in {"preview", "production"}, "Unsupported artifact target"
+    # The official build command defaults to preview; --prod selects production.
+    return ["node", str(cli), "build", *(["--prod"] if target == "production" else []),
+            "--standalone", "--non-interactive"]
+
+
 def proof():
     assert os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
     assert os.environ["APPROVED_SOURCE"] == SOURCE
@@ -64,6 +71,8 @@ def proof():
 
 
 def build():
+    target = os.environ["ARTIFACT_TARGET"]
+    assert target in {"preview", "production"}, "Unsupported artifact target"
     assert sys.platform == "linux" and platform.machine() == "x86_64"
     assert os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
     assert json.loads((EVIDENCE / "source-ci-proof.json").read_text())["source_sha"] == SOURCE
@@ -95,7 +104,7 @@ def build():
         "orgId": "team_vUinIS86mBjwkJTcx0iN9VgF", "projectName": "ejstore-api",
         "settings": {"framework": None, "nodeVersion": "22.x", "rootDirectory": None,
                      "buildCommand": None, "installCommand": None, "outputDirectory": None}}))
-    command = ["node", str(cli), "build", "--prod", "--standalone", "--non-interactive"]
+    command = build_command(cli, target)
     # Logs are not uploaded: output evidence contains only allowlisted metadata.
     result = subprocess.run(command, cwd=source, env=env, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
@@ -105,6 +114,7 @@ def build():
         raise RuntimeError("Standalone API build failed")
     output = source / ".vercel/output"
     assert json.loads((output / "config.json").read_text())["version"] == 3
+    assert json.loads((output / "builds.json").read_text())["target"] == target
     relocated = WORKSPACE / "relocated-api-output"
     shutil.copytree(output, relocated, symlinks=True)
     files = []
@@ -164,7 +174,7 @@ def build():
         "vercel_node_builder_versions": sorted(set(builders)),
         "source_lock_sha256": digest(source / "package-lock.json"),
         "tool_lock_sha256": digest(RECIPE / "tests/api-artifact/package-lock.json"),
-        "api_build_command": ["vercel", "build", "--prod", "--standalone", "--non-interactive"],
+        "api_build_command": ["vercel", *command[2:]], "artifact_target": target,
         "artifact": {"name": archive.name, "bytes": archive.stat().st_size,
                      "sha256": digest(archive), "file_count": len(files)},
         "prior_source_ci": PRIOR_RUN, "frontend_rebuilt": False,

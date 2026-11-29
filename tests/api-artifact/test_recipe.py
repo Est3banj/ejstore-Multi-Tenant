@@ -13,6 +13,18 @@ spec.loader.exec_module(recipe)
 
 
 class AuthorizationTests(unittest.TestCase):
+    def test_preview_uses_official_default_without_production_flag(self):
+        self.assertEqual(recipe.build_command("vc.js", "preview"),
+                         ["node", "vc.js", "build", "--standalone", "--non-interactive"])
+
+    def test_production_build_remains_explicit(self):
+        self.assertEqual(recipe.build_command("vc.js", "production"),
+                         ["node", "vc.js", "build", "--prod", "--standalone", "--non-interactive"])
+
+    def test_unsupported_target_rejected(self):
+        with self.assertRaises(AssertionError):
+            recipe.build_command("vc.js", "staging")
+
     def test_sdk_documentation_is_not_a_runtime_reference(self):
         recipe.reject_host_reference(b"* const localFilename = '/Users/stephen/Photos/image.png';")
         with self.assertRaises(AssertionError):

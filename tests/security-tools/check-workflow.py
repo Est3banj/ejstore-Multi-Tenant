@@ -13,10 +13,12 @@ text = path.read_text()
 workflow = yaml.load(text, Loader=yaml.BaseLoader)
 assert set(workflow) == {"name", "on", "permissions", "concurrency", "jobs"}
 inputs = workflow["on"]["workflow_dispatch"]["inputs"]
-assert set(inputs) == {"generate_linux_api", "artifact_source_sha"}
+assert set(inputs) == {"generate_linux_api", "artifact_source_sha", "artifact_target"}
 assert inputs["generate_linux_api"]["type"] == "boolean"
 assert inputs["generate_linux_api"]["default"] == "false"
 assert inputs["artifact_source_sha"]["default"] == "ca87f97ed8b3047374f929b103c565f4d24803e2"
+assert inputs["artifact_target"] == {"description": "Build output target only; never deploys",
+    "type": "choice", "options": ["preview", "production"], "default": "preview"}
 assert set(workflow["on"]) == {"workflow_dispatch"}
 assert workflow["permissions"] == {"contents": "read"}
 assert workflow["concurrency"]["cancel-in-progress"] == "false"
@@ -91,6 +93,7 @@ assert [s["with"] for s in artifact["steps"] if s.get("uses") == "actions/checko
 assert artifact["steps"][1]["env"] == {
     "GH_TOKEN": "${{ github.token }}", "APPROVED_SOURCE": "${{ inputs.artifact_source_sha }}"}
 assert artifact["steps"][3]["with"] == {"node-version": "22.23.5"}
+assert artifact["steps"][4]["env"] == {"ARTIFACT_TARGET": "${{ inputs.artifact_target }}"}
 assert artifact["steps"][5]["uses"] == "actions/upload-artifact@v4"
 assert artifact["steps"][5]["with"]["path"] == "evidence/"
 assert artifact["steps"][5]["with"]["if-no-files-found"] == "error"
