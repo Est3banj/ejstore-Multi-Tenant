@@ -1,6 +1,5 @@
 const { admin, db, createModuleLogger } = require('./config');
 const { HttpsError } = require('./services/httpsError');
-const { generateVerificationCode } = require('./utils/crypto');
 const { notifyTicketResolvedOnce } = require('./services/notificationTriggers');
 const { getUserRole } = require('./auth');
 const { createPublicLinkHandlers } = require('./services/publicLinks');
@@ -12,118 +11,13 @@ async function getPublicAccount(data, context) {
   try {
     const link = await resolvePublicLink(data);
 
-    const svcName = (link.serviceName || '').toLowerCase();
-    const codigo = generateVerificationCode(6);
-    const plantillas = {
-      netflix: {
-        from: 'Netflix <info@account.netflix.com>',
-        subject: 'Tu código de verificación Netflix',
-        bodyText: [
-          '',
-          `  Ingresa este código para iniciar sesión`,
-          '',
-          `        ╔══════════════════╗`,
-          `        ║                  ║`,
-          `        ║   ${codigo}  ║`,
-          `        ║                  ║`,
-          `        ╚══════════════════╝`,
-          '',
-          `  Ingresa este código en tu dispositivo para iniciar`,
-          `  sesión en Netflix. El código vence en 15 minutos.`,
-          '',
-          `  Si no enviaste esta solicitud, ignora este email`,
-          `  o revisa la actividad reciente de tus dispositivos.`,
-          '',
-          `  Por motivos de seguridad, no compartas este código`,
-          `  con personas que no viven contigo.`,
-          '',
-          `  ───────────────────────────────────────────────`,
-          `  El equipo de Netflix`,
-          '',
-          `  ¿Preguntas? Comunícate al 0800 591 8943`,
-          `  Netflix Entretenimento Brasil, Ltda.`,
-          `  Términos de uso • Privacidad • Centro de ayuda`,
-          '',
-          `  Netflix te envió este mensaje a`,
-          `  [cuentamadre@gmail.com] como parte de tu membresía.`,
-        ].join('\n'),
-      },
-      disney: {
-        from: 'Disney+ <no-reply@accounts.disneyplus.com>',
-        subject: 'Código de verificación Disney+',
-        bodyText: [
-          '',
-          `  Tu código de verificación`,
-          '',
-          `        ╔══════════════════╗`,
-          `        ║                  ║`,
-          `        ║   ${codigo}  ║`,
-          `        ║                  ║`,
-          `        ╚══════════════════╝`,
-          '',
-          `  Ingresa este código en la pantalla de inicio de`,
-          `  sesión de Disney+.`,
-          '',
-          `  Este código vence en 10 minutos.`,
-          '',
-          `  Si no solicitaste este código, puedes ignorar`,
-          `  este mensaje de forma segura.`,
-          '',
-          `  ───────────────────────────────────────────────`,
-          `  El equipo de Disney+`,
-          '',
-          `  Ayuda • Privacidad • Términos`,
-          `  © Disney. Todos los derechos reservados.`,
-        ].join('\n'),
-      },
-      hbo: {
-        from: 'HBO Max <no-reply@hbomax.com>',
-        subject: 'Código de verificación HBO Max',
-        bodyText: [
-          '',
-          `  Código de verificación`,
-          '',
-          `        ╔══════════════════╗`,
-          `        ║                  ║`,
-          `        ║   ${codigo}  ║`,
-          `        ║                  ║`,
-          `        ╚══════════════════╝`,
-          '',
-          `  Usa este código para iniciar sesión en tu cuenta`,
-          `  de HBO Max.`,
-          '',
-          `  El código expira en 15 minutos.`,
-          '',
-          `  Si no pediste este código, no reenvíes este`,
-          `  mensaje.`,
-          '',
-          `  ───────────────────────────────────────────────`,
-          `  El equipo de HBO Max`,
-          `  Centro de ayuda`,
-        ].join('\n'),
-      },
-    };
-    let plantilla = plantillas.netflix;
-    if (svcName.includes('disney')) plantilla = plantillas.disney;
-    else if (svcName.includes('hbo') || svcName.includes('max')) plantilla = plantillas.hbo;
-
     return {
       success: true,
-      account: {
-        // Older clients enumerate this field unconditionally. Never copy stored secrets.
-        credential: {},
-        serviceName: link.serviceName || 'Servicio',
-        status: 'active',
-        createdAt: link.createdAt,
-        expiresAt: link.expiresAt,
-      },
-      lastEmail: {
-        subject: plantilla.subject,
-        from: plantilla.from,
-        bodyText: plantilla.bodyText,
-        code: codigo,
-        extractedAt: new Date().toISOString(),
-      },
+      account: link,
+      // IMAP extraction is a separate feature. Never present generated data as
+      // a provider email or a working verification code.
+      lastEmail: null,
+      codeAvailability: 'unavailable',
     };
   } catch (error) {
     if (error instanceof HttpsError) throw error;

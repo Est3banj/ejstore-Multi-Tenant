@@ -22,7 +22,7 @@ export default defineConfig({
         include: ['src/services/marketplace.test.ts', 'src/test/DiamondAvailability.test.tsx', 'src/test/StockAvailability.test.tsx', 'src/test/PurchaseCredentialRecovery.test.tsx', 'src/test/WompiPayments.test.tsx', 'src/test/PublicLinks.test.tsx'] } },
       { extends: true, test: { name: 'contracts', globals: true, environment: 'jsdom',
         setupFiles: [`${root}tests/security-frontend/sdk-boundary.ts`],
-        include: ['tests/security-frontend/contracts.test.tsx', 'src/test/PublicLinkPrivacy.test.ts', 'src/test/AnalyticsNavigationPrivacy.test.ts'],
+        include: ['tests/security-frontend/contracts.test.tsx', 'src/test/PublicLinkPrivacy.test.ts', 'src/test/AnalyticsNavigationPrivacy.test.ts', 'src/test/PublicAccountEntry.test.tsx', 'src/test/LegacyAdapters.test.tsx'],
         env: { VITE_FIREBASE_MEASUREMENT_ID: 'synthetic-measurement' } } },
     ],
   },

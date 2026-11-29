@@ -22,11 +22,32 @@ function reader(commit) {
 }
 function overlayReader(read, overlays) {
   const selected = new Map();
+  const approved = new Set([
+    'functions/accounts.js', 'functions/services/notificationTriggers.js', 'functions/services/publicLinks.js',
+    'src/App.tsx', 'src/components/admin/BatchImportModal.tsx', 'src/hooks/useRoulette.ts',
+    'src/pages/admin/AdminResellers.tsx', 'src/pages/admin/AdminTickets.tsx', 'src/pages/admin/Clientes.tsx',
+    'src/pages/admin/EmailConfig.tsx', 'src/pages/admin/Recharges.tsx', 'src/pages/public/VerCuenta.tsx',
+    'src/services/analyticsPrivacy.ts', 'src/test/PublicLinkPrivacy.test.ts', 'src/types/marketplace.ts',
+    'tests/security-frontend/check-contracts.mjs', 'tests/security-frontend/vitest.config.mjs',
+    'tests/security-rules/public-links.test.cjs', 'tests/security-rules/runtime.test.cjs',
+    'src/components/PublicAccountEntry.tsx', 'functions/notificationEvents.js',
+    'src/test/PublicAccountEntry.test.tsx', 'src/test/LegacyAdapters.test.tsx',
+    'tests/security-rules/notification-events.test.cjs',
+  ]);
+  const additions = new Set(['src/components/PublicAccountEntry.tsx', 'functions/notificationEvents.js',
+    'src/test/PublicAccountEntry.test.tsx', 'src/test/LegacyAdapters.test.tsx', 'tests/security-rules/notification-events.test.cjs']);
   for (const item of overlays) {
-    if (!['api/src/config.js', 'functions/accounts.js', 'tests/security-rules/runtime.test.cjs'].includes(item.path)) throw new Error('UNREVIEWED_OVERLAY');
+    if (!approved.has(item.path)) throw new Error('UNREVIEWED_OVERLAY');
+    if (item.before === null) {
+      if (!additions.has(item.path) || selected.has(item.path) || read(item.path) !== null || typeof item.after !== 'string') throw new Error('OVERLAY_CONTEXT_MISMATCH');
+      selected.set(item.path, Buffer.from(item.after));
+      continue;
+    }
     const text = (selected.get(item.path) || read(item.path))?.toString();
     if (!item.before || typeof item.after !== 'string' || text == null || text.split(item.before).length !== 2) throw new Error('OVERLAY_CONTEXT_MISMATCH');
-    selected.set(item.path, Buffer.from(text.replace(item.before, item.after)));
+    // Source snippets contain literal $$ and template strings; never interpret
+    // replacement-string metacharacters while reconstructing reviewed bytes.
+    selected.set(item.path, Buffer.from(text.replace(item.before, () => item.after)));
   }
   return name => selected.has(name) ? selected.get(name) : read(name);
 }
@@ -56,8 +77,10 @@ function inspectCandidate(manifest, readBase = reader(manifest.baseCommit)) {
   if (Object.values(dependencies).some(x => !/^\d+\.\d+\.\d+$/.test(x))) errors.push('UNPINNED_API_DEPENDENCY');
   const origins = [...text('api/src/config.js').matchAll(/'(https:\/\/[^']+)'/g)].map(x => x[1]);
   for (const origin of ['https://ejstreaming.shop', 'https://admin.ejstreaming.shop']) if (!origins.includes(origin)) errors.push('REQUIRED_ORIGIN_MISSING');
-  if (!/credential: \{\},/.test(text('functions/accounts.js'))) errors.push('LEGACY_RESPONSE_INCOMPATIBLE');
-  const releaseTests = Object.fromEntries(['tests/security-rules/runtime.test.cjs', 'tests/security-rules/public-links.test.cjs'].map(name => [name, digest(read(name))]));
+  if (!/account: link,/.test(text('functions/accounts.js')) || !/credential: scope\.credential,/.test(text('functions/services/publicLinks.js'))
+      || !/lastEmail: null,/.test(text('functions/accounts.js'))) errors.push('LEGACY_RESPONSE_INCOMPATIBLE');
+  const releaseTests = Object.fromEntries(['tests/security-rules/runtime.test.cjs', 'tests/security-rules/public-links.test.cjs',
+    'tests/security-rules/notification-events.test.cjs', 'functions/notificationEvents.js'].map(name => [name, digest(read(name))]));
   return { errors, graph, files, releaseTestsSha256: digest(JSON.stringify(releaseTests)), rootLockSha256: files['package-lock.json'], apiSourcesSha256: digest(JSON.stringify(files)),
     runtimeDependencies: dependencies, registry: routes, origins };
 }
@@ -69,10 +92,10 @@ function environmentGate(entries, required, target = 'production') {
   return { target, required: required.map(key => ({ key, status: present.has(key) ? 'PRESENT_NOT_VALIDATED' : 'MISSING' })),
     forbidden: ['FIRESTORE_EMULATOR_HOST', 'FIREBASE_AUTH_EMULATOR_HOST'].filter(x => present.has(x)) };
 }
-function sourceInputs(commit, read) {
+function sourceInputs(commit, read, overlays = []) {
   const frontend = git(['ls-tree', '-r', '--name-only', commit, '--', 'src', 'public', 'index.html', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js', 'tsconfig.json', 'tsconfig.node.json', 'package.json', 'package-lock.json', 'firebase.json', '.firebaserc']).toString().trim().split('\n');
   const files = {};
-  for (const name of frontend.sort()) {
+  for (const name of [...new Set([...frontend, ...overlays.filter(x => x.path.startsWith('src/')).map(x => x.path)])].sort()) {
     if (name.split('/').some(x => x.startsWith('.env'))) throw new Error('ENV_INPUT_FORBIDDEN');
     const content = read(name); if (content === null) throw new Error('FRONTEND_INPUT_MISSING');
     files[name] = digest(content);
@@ -83,7 +106,8 @@ function reviewPatch(manifest, readBase) {
   const readSelected = overlayReader(readBase, manifest.overlays);
   let patch = '';
   for (const name of [...new Set(manifest.overlays.map(x => x.path))].sort()) {
-    const before = readBase(name).toString().split('\n').slice(0, -1);
+    const original = readBase(name);
+    const before = original ? original.toString().split('\n').slice(0, -1) : [];
     const after = readSelected(name).toString().split('\n').slice(0, -1);
     let prefix = 0, suffix = 0;
     while (before[prefix] === after[prefix] && prefix < Math.min(before.length, after.length)) prefix++;
@@ -91,7 +115,7 @@ function reviewPatch(manifest, readBase) {
     const start = Math.max(0, prefix - 3), endBefore = Math.min(before.length, before.length - suffix + 3), endAfter = Math.min(after.length, after.length - suffix + 3);
     const lines = [...before.slice(start, prefix).map(x => ` ${x}`), ...before.slice(prefix, before.length - suffix).map(x => `-${x}`),
       ...after.slice(prefix, after.length - suffix).map(x => `+${x}`), ...before.slice(before.length - suffix, endBefore).map(x => ` ${x}`)];
-    patch += `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -${start + 1},${endBefore - start} +${start + 1},${endAfter - start} @@\n${lines.join('\n')}\n`;
+    patch += `diff --git a/${name} b/${name}\n--- ${original ? `a/${name}` : '/dev/null'}\n+++ b/${name}\n@@ -${original ? start + 1 : 0},${endBefore - start} +${start + 1},${endAfter - start} @@\n${lines.join('\n')}\n`;
   }
   return patch;
 }

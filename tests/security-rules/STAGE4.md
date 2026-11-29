@@ -193,3 +193,50 @@ CI remoto y comparación posterior se registrarán al completar la ejecución.
 NO-GO release: prueba fuentes/instalación/arranque aislado, no artefacto Vercel ni
 env remoto. El preview viejo no fue reparado ni redesplegado. Sin build/deploy,
 promote/rollback, cambios de main/env remotas, pagos/datos reales ni subagentes.
+
+## Integración del cierre source compatible — 2026-11-29
+
+Autorización explícita: integrar la selección aprobada, commit/push solamente a
+feature/landing-page y CI manual. Base: 5d2009595032398303ed92de7c6842bdf210afc9,
+igual a origin al comenzar. Engram no disponible; esta sección es el cierre fuente.
+
+Selección recuperada de compat-source-unit: 24 archivos, 60 hunks, +600/-190,
+cinco archivos nuevos. Su patch coincide byte por byte con la evidencia aprobada:
+SHA256 07ece3bcabb940bf887eaf2c928131ba8dcf209ddc5ae93dfdd85d86ffece3ec.
+Se aplica exclusivamente al índice; los archivos locales compartidos mantienen
+sus bytes, incluida la migración Auth unificada ajena. La fuente integrada conserva
+el modelo dual de HEAD. No se selecciona el árbol dirty completo.
+
+Cierre funcional: adapters HTTP con sesión panel/customer correcta; entrada pública
+anterior a tenant/Auth en /?token=, /r/:token y /cuenta/:token; autoridad del resolver
+por asignación vigente y tenant server-side; credencial/PIN allowlisted del perfil
+asignado sin SMTP, perfiles hermanos ni payload legacy; creación transaccional;
+respuesta honesta sin emails/códigos inventados. Entry selectivo gen1 de tres eventos
+con deduplicación compartida, exclusión Wompi del flujo QR y espera de transportes.
+El SDK firebase-functions pertenece al paquete Functions existente: no se agrega
+como dependencia raíz ni se monta el entry de eventos en Express.
+
+Además de esos 24 archivos, se ajustan cinco archivos existentes imprescindibles:
+workflow manual, runner de conteos, manifiesto congelado y sus dos validadores/tests;
+esta nota es el archivo número30. No se incluyen herramientas de inventario/cleanup
+ni su workflow dirty. El manifiesto reconstruye los 24 paths explícitos desde5d20095,
+incluye los tres inputs frontend nuevos y hashea también entry/tests de eventos.
+No hay exclusiones genéricas nuevas ni hashes autorreferenciales.
+
+Snapshot fresco: archive HEAD + patch aprobado, instalaciones aisladas por lock con
+--ignore-scripts. Verificados Node22.23.5/Java21: preflight7, cold start real52 handlers,
+candidate31, handlers29, HTTP23, eventos5, P078, frontend238 (216 previos +22),
+TypeScript noEmit/App e imports sin diagnósticos. Reglas candidate y P0 en emuladores
+demo aislados, cerrados al finalizar. Gate congelado mantiene releaseReady=false y
+contractReady=false; el fallo final de release es esperado y debe ser comprobado.
+
+Vercel antes: rootDirectory=null, Node22.x, gitProviderOptions.createDeployments
+disabled, exclusión nativa feature=false e Ignored Build Step preview verificados;
+18 IDs de deployments, alias productivo en dpl_GWKcp2qDRvAN5yKPY9iNqoLAazWc,
+/api/health200. main remoto69c4ecd41c1830f5942fd0e75c032ea2cce89428.
+La evidencia posterior de SHA/CI y preservación se agrega localmente al concluir.
+
+Siguiente fase finita: artefactos API/frontend/eventos con procedencia verificable,
+entorno/permisos target y plan de corte existente. SOURCE PASS no habilita release.
+Sin build/deploy/rollback/promote, cambios main/env/IAM, datos/pagos productivos,
+PR, force/amend/reset/stash, bypass Vercel ni subdelegación.

@@ -5,7 +5,7 @@ import { getAnalytics } from 'firebase/analytics';
 it('direct capability URLs never initialize analytics or forward events, including query-token aliases', async () => {
   const previous = window.location.href;
   try {
-    for (const path of ['/r/' + 'a'.repeat(64), '/?token=' + 'a'.repeat(64)]) {
+    for (const path of ['/r/' + 'a'.repeat(64), '/cuenta/' + 'a'.repeat(64), '/%63uenta/' + 'a'.repeat(64), '/?token=' + 'a'.repeat(64)]) {
       vi.resetModules();
       sdk.supported.mockClear(); sdk.logEvent.mockClear();
       window.history.replaceState({}, '', path);

@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getResellers, createReseller, loadResellerBalance } from '../../services/marketplace';
-import { adminFunctions } from '../../services/firebase';
 import { Users, UserPlus, DollarSign, Wallet, Phone, Percent, Activity, X, Loader, Eye, EyeOff } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -78,7 +77,7 @@ const AdminResellers = (): JSX.Element => {
       commissionPercent: Number(formData.get('commissionPercent')) || 0,
     };
     try {
-      await createReseller(data, adminFunctions);
+      await createReseller(data);
       showToast('success', 'Subdistribuidor creado correctamente');
       setCreateModalOpen(false);
       form.reset();
@@ -109,7 +108,7 @@ const AdminResellers = (): JSX.Element => {
       const result = await loadResellerBalance({
         resellerId: loadingBalanceTarget.id,
         amount,
-      }, adminFunctions);
+      });
       showToast('success', `Saldo cargado correctamente. Nuevo saldo: $${result.newBalance.toLocaleString()}`);
       setLoadModalOpen(false);
       await loadResellers();

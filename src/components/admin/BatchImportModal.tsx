@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import Modal from '../Modal';
 import { Loader, CheckCircle, XCircle, Users } from 'lucide-react';
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../../services/firebase';
+import { customAdminCallable } from '../../services/apiClient';
 
 interface ParsedAccount {
   email: string;
@@ -160,8 +159,7 @@ const BatchImportModal = ({ isOpen, onClose, serviceId, tenantId }: BatchImportM
     setImporting(true);
     setResult(null);
     try {
-      const cf = httpsCallable(functions, 'createAccountWithProfiles');
-      const res = await cf({
+      const res = await customAdminCallable<ImportResult>('createAccountWithProfiles', {
         serviceId,
         tenantId,
         accounts: parsed.map(a => ({
@@ -171,7 +169,7 @@ const BatchImportModal = ({ isOpen, onClose, serviceId, tenantId }: BatchImportM
           profiles: a.profiles,
         })),
       });
-      const data = res.data as ImportResult;
+      const data = res.data;
       // Merge any parse-time errors with CF errors
       const allFailed = [
         ...(data.failed || []),

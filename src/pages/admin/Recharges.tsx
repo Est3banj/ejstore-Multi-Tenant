@@ -2,8 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuthStore } from '../../store/authStore';
 import { getRecharges } from '../../services/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { adminFunctions as functions } from '../../services/firebase';
+import { customAdminCallable } from '../../services/apiClient';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Check, X, CheckCircle, XCircle, Loader, Search,
@@ -100,7 +99,7 @@ const Recharges = () => {
     if (!tenantId || !adminUser?.email) return;
     setProcessing(r.id);
     try {
-      await (httpsCallable(functions, 'processRecharge'))({ rechargeId: r.id, action: 'approve' });
+      await customAdminCallable('processRecharge', { rechargeId: r.id, action: 'approve' });
       await loadRecharges();
     } catch (e: any) {
       alert('Error al aprobar: ' + (e.message || 'desconocido'));
@@ -114,7 +113,7 @@ const Recharges = () => {
     setRejecting(true);
     setProcessing(rejectTarget.id);
     try {
-      await (httpsCallable(functions, 'processRecharge'))({
+      await customAdminCallable('processRecharge', {
         rechargeId: rejectTarget.id, action: 'reject',
         reason: rejectReason.trim() || undefined,
       });
@@ -132,7 +131,7 @@ const Recharges = () => {
     setProcessing(r.id);
     setVerifyMsg(null);
     try {
-      const res = await (httpsCallable(functions, 'checkRechargePayment'))({ rechargeId: r.id });
+      const res = await customAdminCallable('checkRechargePayment', { rechargeId: r.id });
       const d = res.data as any;
       let msg: string, type: 'ok' | 'waiting' | 'error';
       if (d.found || d.processed) {

@@ -12,7 +12,7 @@ const manifest = JSON.parse(readFileSync(`${__dirname}/release-candidate.json`))
 const base = reader(manifest.baseCommit);
 const selected = overlayReader(base, manifest.overlays);
 const candidate = inspectCandidate(manifest, base);
-const frontend = sourceInputs(manifest.baseCommit, base);
+const frontend = sourceInputs(manifest.baseCommit, selected, manifest.overlays);
 
 test('frozen selected graph, descriptors and frontend inputs match published hashes', () => {
   assert.deepEqual(candidate.errors, []);
@@ -27,20 +27,23 @@ test('frozen selected graph, descriptors and frontend inputs match published has
   assert.equal(evaluate(manifest, drift, frontend).sourceGate, 'FAIL');
 });
 test('missing transitive helper is detected rather than trusting module count', () => {
-  const result = inspectCandidate(manifest, name => name === 'functions/services/publicLinks.js' ? null : base(name));
+  const result = inspectCandidate({ ...manifest, overlays: [] }, name => name === 'functions/services/publicLinks.js' ? null : selected(name));
   assert.ok(result.errors.some(x => x.startsWith('MISSING_DEPENDENCY:')));
 });
 test('entry builder and API routing drift fail closed', () => {
-  const result = inspectCandidate(manifest, name => name === 'vercel.json' ? Buffer.from('{"builds":[],"routes":[]}') : base(name));
+  const result = inspectCandidate({ ...manifest, overlays: [] }, name => name === 'vercel.json' ? Buffer.from('{"builds":[],"routes":[]}') : selected(name));
   assert.ok(result.errors.includes('API_ENTRY_ROUTING_MISMATCH'));
 });
 test('unreviewed ignore file cannot silently exclude a server helper', () => {
-  const result = inspectCandidate(manifest, name => name === '.vercelignore' ? Buffer.from('functions/services/') : base(name));
+  const result = inspectCandidate({ ...manifest, overlays: [] }, name => name === '.vercelignore' ? Buffer.from('functions/services/') : selected(name));
   assert.ok(result.errors.includes('VERCELIGNORE_REQUIRES_REVIEW'));
 });
 test('overlay is context-bound and cannot pick arbitrary dirty files', () => {
   assert.throws(() => overlayReader(base, [{ path: 'package.json', before: 'x', after: 'y' }]), /UNREVIEWED_OVERLAY/);
   assert.throws(() => overlayReader(base, [{ ...manifest.overlays[0], before: 'no such context' }]), /OVERLAY_CONTEXT/);
+  const literal = { path: 'functions/accounts.js', before: 'source', after: '$$ $& $`' };
+  assert.equal(overlayReader(() => Buffer.from('source'), [literal])(literal.path).toString(), literal.after);
+  assert.throws(() => overlayReader(base, [{ path: 'src/App.tsx', before: null, after: 'overwrite' }]), /OVERLAY_CONTEXT/);
 });
 test('checked-out candidate inputs exactly match the reviewed reconstruction', () => {
   for (const name of new Set([...Object.keys(candidate.files), ...Object.keys(frontend.files), 'tests/security-rules/runtime.test.cjs'])) {
@@ -84,7 +87,7 @@ function handlerFixture(overrides = {}) {
     [`public_links/${token}`]: { status: 'active', purchaseId: 'p', serviceId: 's', accountId: 'c', accountIndex: 0, expiresAt: new Date('2099-01-01'), credential: { password: 'NEVER_COPY' } },
     'purchases/p': { status: 'active', customerId: 'owner', tenantId: 'a', serviceId: 's', accountId: 'c' },
     'tenants/a': {}, 'services/s': { tenantId: 'a' },
-    'services/s/accounts/c': { status: 'sold', soldTo: 'owner', purchaseId: 'p', credential: { password: 'NEVER_COPY' } },
+    'services/s/accounts/c': { status: 'sold', soldTo: 'owner', purchaseId: 'p', credential: { email: 'fixture@example.invalid', password: 'FICTIONAL', smtp: 'NEVER_COPY' } },
     ...overrides,
   };
   let writes = 0;
@@ -109,19 +112,21 @@ function handlerFixture(overrides = {}) {
   }
   return { handler: load('functions/accounts.js').getPublicAccount, token, writes: () => writes, load };
 }
-test('actual selected public handler satisfies the old consumer enumeration without returning secrets', async () => {
+test('actual selected public handler satisfies old enumeration with only the authorized credential', async () => {
   const f = handlerFixture();
   const response = await f.handler({ token: f.token }, {});
   const oldClient = reader('7c0d85e02d05e3884b9dff2ff44a9f8c3e428086')('src/pages/public/VerCuenta.tsx').toString();
   const expression = oldClient.match(/Object\.keys\(result\.account\.credential\)/)?.[0];
   assert.ok(expression, 'reproduce the actual historical consumer expression');
-  assert.equal(vm.runInNewContext(`${expression}.length`, { result: response }), 0);
-  assert.deepEqual(response.account.credential, {});
+  assert.equal(vm.runInNewContext(`${expression}.length`, { result: response }), 2);
+  assert.deepEqual(response.account.credential, { email: 'fixture@example.invalid', password: 'FICTIONAL' });
+  assert.equal(response.lastEmail, null);
+  assert.equal(response.codeAvailability, 'unavailable');
   assert.equal(response.success, true);
   assert.equal(JSON.stringify(response).includes('NEVER_COPY'), false);
   assert.equal(f.writes(), 0);
 });
-test('empty compatibility object never bypasses revoked/expired/cross-tenant proof', async () => {
+test('credential delivery never bypasses revoked/expired/cross-tenant proof', async () => {
   for (const overrides of [
     { [`public_links/${'A'.repeat(20)}`]: { status: 'revoked' } },
     { [`public_links/${'A'.repeat(20)}`]: { status: 'active', expiresAt: new Date('2000-01-01') } },
@@ -143,7 +148,7 @@ test('existing HTTP and link suites execute against a selected frozen source cop
   mkdirSync(join(tmpdir(), 'opencode'), { recursive: true });
   const fixture = mkdtempSync(join(tmpdir(), 'opencode', 'release-compat-'));
   const suites = ['tests/security-rules/runtime.test.cjs', 'tests/security-rules/public-links.test.cjs'];
-  for (const name of [...Object.keys(candidate.files), 'api/package-lock.json', ...suites]) {
+  for (const name of new Set([...Object.keys(candidate.files), 'api/package-lock.json', ...suites, ...manifest.overlays.map(x => x.path)])) {
     const bytes = selected(name);
     assert.ok(bytes, `Missing frozen source ${name}`);
     mkdirSync(dirname(join(fixture, name)), { recursive: true });
@@ -166,7 +171,7 @@ test('existing HTTP and link suites execute against a selected frozen source cop
   });
   writeFileSync(join(fixture, 'tests.log'), `${result.stdout || ''}${result.stderr || ''}`);
   assert.equal(result.status, 0, `Frozen suites failed; see ${fixture}/tests.log`);
-  assert.match(result.stdout, /# tests 32/);
+  assert.match(result.stdout, /# tests 38/);
   assert.match(result.stdout, /# fail 0/);
   assert.match(result.stdout, /# skipped 0/);
   assert.match(result.stdout, /# cancelled 0/);

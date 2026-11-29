@@ -205,14 +205,15 @@ export interface PublicAccountData {
   serviceName: string;
   credential: Record<string, string>;
   status: 'active' | 'expired';
-  createdAt: string;
+  createdAt: string | null;
   expiresAt: string;
 }
 
 export interface GetPublicAccountResponse {
   success: boolean;
   account: PublicAccountData;
-  lastEmail?: Pick<ExtraerCodigoResponse, 'subject' | 'from' | 'bodyText' | 'code' | 'extractedAt'>;
+  lastEmail?: Pick<ExtraerCodigoResponse, 'subject' | 'from' | 'bodyText' | 'code' | 'extractedAt'> | null;
+  codeAvailability?: 'unavailable';
   error?: string;
 }
 

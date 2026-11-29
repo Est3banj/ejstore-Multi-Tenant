@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import PublicAccountEntry from './components/PublicAccountEntry';
 import { StoreProvider, useAuthStore, useTenantStore } from './store';
 import MainLayout from './layouts/MainLayout';
 import AdminLayout from './layouts/AdminLayout';
@@ -138,13 +139,6 @@ const AppRoutes = () => {
   const { role, initialized } = useAuthStore();
   const isAdminRoute = location.pathname.startsWith('/admin');
 
-  // Si viene ?token=xxx, mostrar VerCuenta directamente (sin layouts, sin auth)
-  const params = new URLSearchParams(location.search);
-  const tokenFromQuery = params.get('token');
-  if (tokenFromQuery) {
-    return <VerCuenta />;
-  }
-  
   // /login es la ruta única de login — accesible para TODOS sin importar el role
   if (location.pathname === '/login') {
     return <Login />;
@@ -170,11 +164,13 @@ const AppRoutes = () => {
 function App() {
   return (
     <BrowserRouter>
+      <PublicAccountEntry>
       <StoreProvider>
         <Suspense fallback={<Loader />}>
           <AppRoutes />
         </Suspense>
       </StoreProvider>
+      </PublicAccountEntry>
     </BrowserRouter>
   );
 }

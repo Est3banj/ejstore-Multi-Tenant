@@ -48,12 +48,43 @@ function fixture(overrides = {}, fail = false) {
   return { records, calls, writes, db, ...createPublicLinkHandlers(db, () => now) };
 }
 
-test('legacy strong token resolves exact assigned profile, excludes credentials, sibling PIN and stored extras', async () => {
+test('legacy strong token delivers only the assigned credential and PIN, never sibling or stored extras', async () => {
   const f = fixture();
   assert.deepEqual(await f.resolvePublicLink({ token }), {
     serviceName: 'Synthetic service', status: 'active', createdAt: new Date(now - 1000).toISOString(), expiresAt: new Date(now + 1000).toISOString(),
+    credential: { email: credential.email, password: credential.password, profilePin: 'ONLY-OWN' },
   });
   assert.equal(f.calls.some(path => path.endsWith('/sibling')), false);
+  assert.equal(f.writes.length, 0);
+});
+
+test('missing credentials are explicitly unavailable, never a fabricated account or email', async () => {
+  const f = fixture();
+  delete f.records['services/s/accounts/c'].credential;
+  await assert.rejects(f.resolvePublicLink({ token }), { code: 'unavailable', message: 'Credenciales temporalmente no disponibles' });
+});
+
+test('parent, purchase and assignment expiry or invalidation deny delivery and new capabilities', async () => {
+  for (const path of ['purchases/p', 'services/s/accounts/c', 'services/s/accounts/c/profiles/profile']) {
+    for (const expiresAt of [new Date(now), 'invalid']) {
+      const f = fixture(); f.records[path].expiresAt = expiresAt;
+      await assert.rejects(f.resolvePublicLink({ token }), { code: 'not-found' });
+      await assert.rejects(f.createPublicLink({ purchaseId: 'p', accountIndex: 0 }, { auth: { uid: 'owner' } }), { code: 'not-found' });
+      assert.equal(f.writes.length, 0);
+    }
+  }
+  const f = fixture(); f.records['services/s/accounts/c'].status = 'revoked';
+  await assert.rejects(f.resolvePublicLink({ token }), { code: 'not-found' });
+});
+
+test('capability creation revalidates reassignment using transaction reads before any write', async () => {
+  const f = fixture();
+  const transaction = f.db.runTransaction;
+  f.db.runTransaction = async callback => {
+    f.records['services/s/accounts/c/profiles/profile'].soldTo = 'other';
+    return transaction(callback);
+  };
+  await assert.rejects(f.createPublicLink({ purchaseId: 'p', accountIndex: 0 }, { auth: { uid: 'owner' } }), { code: 'not-found' });
   assert.equal(f.writes.length, 0);
 });
 
@@ -106,7 +137,7 @@ test('expiry Date, Firestore Timestamp and ISO serialize identically; boundary i
     const f = fixture(); f.records[`public_links/${token}`].expiresAt = expiresAt;
     assert.equal((await f.resolvePublicLink({ token })).expiresAt, new Date(now + 1000).toISOString());
   }
-  for (const expiresAt of [null, undefined, 0, '1', 'invalid', {}, new Date(NaN), new Date(now), { toMillis: () => now - 1 }, { toMillis() { throw new Error('corrupt'); } }]) {
+  for (const expiresAt of [null, undefined, 0, '1', 'invalid', '2099-02-30T00:00:00Z', '2099-01-01T00:00:00', {}, new Date(NaN), new Date(now), { toMillis: () => now - 1 }, { toMillis() { throw new Error('corrupt'); } }]) {
     const f = fixture(); f.records[`public_links/${token}`].expiresAt = expiresAt;
     await assert.rejects(f.resolvePublicLink({ token }), { code: 'not-found', message: 'Link no disponible' });
     assert.deepEqual(f.calls, [`public_links/${token}`]);

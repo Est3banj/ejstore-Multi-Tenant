@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { getTickets, updateTicketCredentials, adminUpdateTicket } from '../../services/marketplace';
 import { doc, getDoc, query, collection, where, getDocs } from 'firebase/firestore';
-import { adminDb as db, adminFunctions } from '../../services/firebase';
+import { adminDb as db } from '../../services/firebase';
 import type { Ticket } from '../../types/marketplace';
 import { Ticket as TicketIcon, HelpCircle, CheckCircle, Loader, Eye, EyeOff, X, Save, Search } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -167,7 +167,7 @@ const AdminTickets = (): JSX.Element => {
         newPassword: newPassword || undefined,
         newProfileName: newProfileName || undefined,
         newProfilePin: newProfilePin || undefined,
-      }, adminFunctions);
+      });
       await loadTickets();
       setSelectedTicket((prev) => prev ? {
         ...prev,

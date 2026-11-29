@@ -4,10 +4,10 @@ export function isCapabilityUrl(value: string, base = 'https://privacy.invalid/'
   try {
     const url = new URL(value, base);
     const path = decodeURIComponent(url.pathname);
-    return /^\/r(?:\/|$)/i.test(path)
+    return /^\/(?:r|cuenta)(?:\/|$)/i.test(path)
       || [...url.searchParams.keys()].some(key => key.toLowerCase() === 'token')
       || /(?:^|[?&#/])token(?:=|[&#]|$)/i.test(decodeURIComponent(url.hash.slice(1)))
-      || /^\/?r(?:\/|$)/i.test(decodeURIComponent(url.hash.slice(1)));
+      || /^\/?(?:r|cuenta)(?:\/|$)/i.test(decodeURIComponent(url.hash.slice(1)));
   } catch {
     return true;
   }

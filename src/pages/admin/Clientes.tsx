@@ -3,8 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import { useAuthStore } from '../../store/authStore';
 import { collection, getDocs, query, where, limit } from 'firebase/firestore';
-import { adminDb as db, adminFunctions as functions } from '../../services/firebase';
-import { httpsCallable } from 'firebase/functions';
+import { adminDb as db } from '../../services/firebase';
+import { customAdminCallable } from '../../services/apiClient';
 import {
   Search, X, Users, Wallet, Calendar, ChevronDown, ChevronUp,
   Loader, AlertCircle, User, Mail,
@@ -107,8 +107,7 @@ const Clientes = () => {
     if (!amount || amount < 1000) { alert('Monto mínimo $1,000'); return; }
     setRecharging(true);
     try {
-      const cf = httpsCallable(functions, 'loadCustomerBalance');
-      const res = await cf({ customerId: selectedCliente.id, amount });
+      const res = await customAdminCallable('loadCustomerBalance', { customerId: selectedCliente.id, amount });
       if ((res.data as any).success) {
         setClientes(prev => prev.map(c =>
           c.id === selectedCliente.id ? { ...c, balance: (c.balance || 0) + amount } : c

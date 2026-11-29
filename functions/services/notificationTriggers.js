@@ -13,6 +13,9 @@ async function notifyNewRechargeOnce(rechargeId) {
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
     const data = snap.data();
+    // Wompi settlement owns its lifecycle. A Firestore create event must not
+    // turn a provider checkout into a QR/manual approval request.
+    if (data.provider === 'wompi' || rechargeId.startsWith('wompi_')) return null;
     if (data.notifiedAt) return null;
     tx.update(ref, { notifiedAt: admin.firestore.FieldValue.serverTimestamp() });
     return data;
@@ -42,7 +45,7 @@ async function notifyNewRechargeOnce(rechargeId) {
   const customerName = claimed.customerName || 'Desconocido';
   const amount = claimed.amount || 0;
   const msg = `💰 <b>Nueva Recarga Solicitada</b>\n\n👤 <b>Cliente:</b> ${customerName}\n📞 <b>Teléfono:</b> ${claimed.customerPhone || '—'}\n💵 <b>Monto:</b> $${amount.toLocaleString('es-CO')} COP\n🆔 <b>ID Recarga:</b> ${rechargeId}\n📌 <b>Estado:</b> ${claimed.status || 'pending'}\n🕐 <b>Fecha:</b> ${new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' })}`;
-  sendTelegramAdminNotification(tenantId, msg);
+  await sendTelegramAdminNotification(tenantId, msg);
 
   return { notified: true };
 }
@@ -69,7 +72,7 @@ async function notifyTicketCreatedOnce(ticketId) {
     : `TKT-${(ticketId || '').slice(0, 6).toUpperCase()}-?`;
   const userLabel = claimed.userType === 'reseller' ? 'Subdistribuidor' : 'Cliente';
   const msg = `🎫 <b>Nuevo Reporte</b>\n\n👤 <b>${userLabel}:</b> ${userName}\n📧 <b>Email:</b> ${claimed.userEmail || '—'}\n🆔 <b>Ticket:</b> ${ticketCode}\n📋 <b>Asunto:</b> ${claimed.subject || 'Sin asunto'}\n📝 <b>Descripción:</b> ${(claimed.description || '').substring(0, 300)}\n📦 <b>Servicio:</b> ${claimed.serviceName || '—'}\n📧 <b>Email servicio:</b> ${claimed.customerEmail || '—'}`;
-  sendTelegramAdminNotification(claimed.tenantId, msg);
+  await sendTelegramAdminNotification(claimed.tenantId, msg);
 
   return { notified: true };
 }
@@ -96,13 +99,13 @@ async function notifyTicketResolvedOnce(ticketId) {
   const msg = `✅ <b>Tu reporte fue respondido</b>\n\n🆔 <b>Ticket:</b> ${ticketCode}\n📋 <b>Asunto:</b> ${claimed.subject || 'Sin asunto'}\n📝 <b>Respuesta:</b> ${(claimed.adminNotes || '').substring(0, 300)}`;
 
   if (claimed.userRole === 'reseller') {
-    sendTelegramResellerNotification(claimed.userId, msg);
+    await sendTelegramResellerNotification(claimed.userId, msg);
   }
 
   if (claimed.tenantId) {
     const userLabel = claimed.userRole === 'reseller' ? 'Subdistribuidor' : 'Cliente';
     const adminMsg = `✅ <b>Reporte Resuelto</b>\n\n👤 <b>${userLabel}:</b> ${claimed.userName || claimed.userEmail || 'Desconocido'}\n🆔 <b>Ticket:</b> ${ticketCode}\n📋 <b>Asunto:</b> ${claimed.subject || 'Sin asunto'}\n📝 <b>Respuesta:</b> ${(claimed.adminNotes || '').substring(0, 200)}`;
-    sendTelegramAdminNotification(claimed.tenantId, adminMsg);
+    await sendTelegramAdminNotification(claimed.tenantId, adminMsg);
   }
 
   const displayId = claimed.purchaseId || ticketId;
@@ -112,7 +115,7 @@ async function notifyTicketResolvedOnce(ticketId) {
       ticketId: displayId,
       response: claimed.adminNotes || '',
     });
-    sendEmail(claimed.tenantId, recipientEmail, 'Ticket Respondido - ' + displayId, emailHtml);
+    await sendEmail(claimed.tenantId, recipientEmail, 'Ticket Respondido - ' + displayId, emailHtml);
   }
 
   return { notified: true };

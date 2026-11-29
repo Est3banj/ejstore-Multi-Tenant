@@ -1,6 +1,6 @@
-import { db, functions } from '../services/firebase';
+import { db } from '../services/firebase';
 import { doc, getDoc } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
+import { customCallable } from '../services/apiClient';
 import type { RoulettePrize, CustomerSpinData } from '../types';
 
 export interface RouletteConfig {
@@ -55,8 +55,7 @@ export async function executeServerSpin(tenantId: string): Promise<{
   spinType: 'free' | 'paid';
   transactionId: string;
 }> {
-  const processSpinFn = httpsCallable(functions, 'processSpin');
-  const result = await processSpinFn({ tenantId });
+  const result = await customCallable('processSpin', { tenantId });
   const data = result.data as any;
   return {
     prize: data.prize,
@@ -68,8 +67,7 @@ export async function executeServerSpin(tenantId: string): Promise<{
 
 export async function notifyPrizeWon(transactionId: string): Promise<boolean> {
   try {
-    const fn = httpsCallable(functions, 'notifyPrizeWon');
-    const result = await fn({ transactionId });
+    const result = await customCallable('notifyPrizeWon', { transactionId });
     const data = result.data as any;
     if (data?.notified === false) {
       console.warn('notifyPrizeWon: sendDiscordWebhook returned false (no se pudo enviar)');

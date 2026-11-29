@@ -10,6 +10,8 @@ const roots = ['src/pages/reseller/MisClientes.tsx', 'src/pages/public/VerCuenta
   'src/types/marketplace.ts', 'src/vite-env.d.ts', 'src/components/WompiPaymentOption.tsx',
   'src/components/admin/WompiSettings.tsx', 'src/components/RechargeModal.tsx',
   'src/pages/admin/Settings.tsx', 'src/pages/admin/Recharges.tsx', 'src/pages/recargas/HistorialRecargas.tsx'];
+roots.push('src/App.tsx', 'src/components/PublicAccountEntry.tsx',
+  'src/components/admin/BatchImportModal.tsx', 'src/pages/admin/Clientes.tsx', 'src/hooks/useRoulette.ts');
 const options = {
   noEmit: true, allowJs: true, checkJs: false, skipLibCheck: true,
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,

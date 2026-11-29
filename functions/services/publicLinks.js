@@ -7,18 +7,24 @@ const validToken = token => typeof token === 'string' && /^[A-Za-z0-9_-]{20,128}
 
 function timestampMillis(value) {
   try {
+    if (typeof value === 'string') {
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)) return NaN;
+      const millis = Date.parse(value);
+      // Date.parse normalizes impossible calendar dates (for example Feb 30).
+      if (!Number.isFinite(millis) || new Date(millis).toISOString().slice(0, 19) !== value.slice(0, 19)) return NaN;
+      return millis;
+    }
     const millis = value instanceof Date ? value.getTime()
-      : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) ? Date.parse(value)
-        : typeof value?.toMillis === 'function' ? value.toMillis() : NaN;
+      : typeof value?.toMillis === 'function' ? value.toMillis() : NaN;
     return Number.isFinite(millis) ? millis : NaN;
   } catch { return NaN; }
 }
 
 // Resolve only immutable purchase references, never client-supplied credentials
 // or an email search across inventory. Historical ambiguous bulk rows fail closed.
-async function resolvePurchaseScope(db, purchaseId, accountIndex = 0) {
+async function resolvePurchaseScope(db, purchaseId, accountIndex = 0, now = Date.now(), read = ref => ref.get()) {
   if (!validId(purchaseId) || !Number.isSafeInteger(accountIndex) || accountIndex < 0) throw denied();
-  const purchaseDoc = await db.collection('purchases').doc(purchaseId).get();
+  const purchaseDoc = await read(db.collection('purchases').doc(purchaseId));
   if (!purchaseDoc.exists) throw denied();
   const purchase = purchaseDoc.data();
   if (purchase.status !== 'active' || !validId(purchase.tenantId) || !validId(purchase.serviceId)
@@ -28,23 +34,44 @@ async function resolvePurchaseScope(db, purchaseId, accountIndex = 0) {
   if (!row || !validId(row.accountId) || (row.profileId != null && !validId(row.profileId))) throw denied();
   const assignmentId = bulk ? row.assignmentId : purchaseId;
   if (!validId(assignmentId)) throw denied();
-  const tenant = await db.collection('tenants').doc(purchase.tenantId).get();
+  const tenant = await read(db.collection('tenants').doc(purchase.tenantId));
   const serviceRef = db.collection('services').doc(purchase.serviceId);
-  const service = await serviceRef.get();
+  const service = await read(serviceRef);
   // Catalog visibility does not revoke an already sold, active assignment.
   if (!tenant.exists || tenant.data().isActive === false || !service.exists
       || service.data().tenantId !== purchase.tenantId) throw denied();
   const accountRef = serviceRef.collection('accounts').doc(row.accountId);
-  const account = await accountRef.get();
+  const account = await read(accountRef);
   if (!account.exists || (account.data().tenantId && account.data().tenantId !== purchase.tenantId)) throw denied();
-  const profile = row.profileId ? await accountRef.collection('profiles').doc(row.profileId).get() : account;
+  const profile = row.profileId ? await read(accountRef.collection('profiles').doc(row.profileId)) : account;
   if (!profile.exists) throw denied();
   const assignment = profile.data();
   if (assignment.status !== 'sold' || assignment.soldTo !== purchase.customerId
       || assignment.purchaseId !== assignmentId) throw denied();
+  const accountData = account.data();
+  if (!['available', 'sold'].includes(accountData.status)) throw denied();
+  for (const resource of [purchase, accountData, assignment]) {
+    if (resource.expiresAt != null) {
+      const expiry = timestampMillis(resource.expiresAt);
+      if (!Number.isFinite(expiry) || expiry <= now) throw denied();
+    }
+  }
+  // A capability authorizes this assignment only. Never serialize the parent
+  // document, stored public payload, purchase array or credential extras.
+  const stored = accountData.credential || accountData;
+  const email = stored.email || stored.correo;
+  const password = stored.password || stored.clave;
+  const credential = typeof email === 'string' && email && typeof password === 'string' && password
+    ? { email, password } : null;
+  if (credential) {
+    const name = row.profileId ? assignment.name : assignment.profileName;
+    const pin = row.profileId ? assignment.pin : assignment.profilePin;
+    if (typeof name === 'string') credential.profileName = name;
+    if (typeof pin === 'string') credential.profilePin = pin;
+  }
   return { purchase, tenantId: purchase.tenantId, serviceId: purchase.serviceId,
     accountId: row.accountId, profileId: row.profileId || null, assignmentId,
-    serviceName: service.data().name || 'Servicio' };
+    serviceName: service.data().name || 'Servicio', credential };
 }
 
 function linkRecord(scope, purchaseId, accountIndex, now = new Date()) {
@@ -64,7 +91,7 @@ function createPublicLinkHandlers(db, clock = Date.now) {
         const link = doc.data();
         const expires = timestampMillis(link.expiresAt);
         if (link.status !== 'active' || !Number.isFinite(expires) || expires <= clock()) throw denied();
-        const scope = await resolvePurchaseScope(db, link.purchaseId, link.accountIndex);
+        const scope = await resolvePurchaseScope(db, link.purchaseId, link.accountIndex, clock());
         // Legacy links may omit these redundant fields only when their existing
         // purchase/account references prove the exact same current assignment.
         if (link.serviceId !== scope.serviceId || link.accountId !== scope.accountId
@@ -72,7 +99,9 @@ function createPublicLinkHandlers(db, clock = Date.now) {
             || (link.profileId || null) !== scope.profileId
             || (link.assignmentId != null && link.assignmentId !== scope.assignmentId)
             || (link.resellerId != null && link.resellerId !== scope.purchase.resellerId)) throw denied();
+        if (!scope.credential) throw new HttpsError('unavailable', 'Credenciales temporalmente no disponibles');
         return { serviceName: scope.serviceName, status: 'active',
+          credential: scope.credential,
           createdAt: Number.isFinite(timestampMillis(link.createdAt))
             ? new Date(timestampMillis(link.createdAt)).toISOString() : null,
           expiresAt: new Date(expires).toISOString() };
@@ -88,14 +117,14 @@ function createPublicLinkHandlers(db, clock = Date.now) {
         throw new HttpsError('invalid-argument', 'Compra e índice válidos requeridos');
       }
       try {
-        const scope = await resolvePurchaseScope(db, data.purchaseId, data.accountIndex);
-        if (scope.purchase.customerId !== context.auth.uid) throw denied();
         const token = randomBytes(32).toString('hex');
         const purchaseRef = db.collection('purchases').doc(data.purchaseId);
         await db.runTransaction(async transaction => {
-          const current = await transaction.get(purchaseRef);
-          if (!current.exists || current.data().customerId !== context.auth.uid || current.data().status !== 'active') throw denied();
-          const linkTokens = [...(current.data().linkTokens || [])];
+          // Revalidate assignment and liveness in the same transaction that
+          // creates the capability; a concurrent reassignment causes a retry.
+          const scope = await resolvePurchaseScope(db, data.purchaseId, data.accountIndex, clock(), ref => transaction.get(ref));
+          if (scope.purchase.customerId !== context.auth.uid) throw denied();
+          const linkTokens = [...(scope.purchase.linkTokens || [])];
           while (linkTokens.length <= data.accountIndex) linkTokens.push(null);
           linkTokens[data.accountIndex] = token;
           transaction.create(db.collection('public_links').doc(token), linkRecord(scope, data.purchaseId, data.accountIndex, new Date(clock())));

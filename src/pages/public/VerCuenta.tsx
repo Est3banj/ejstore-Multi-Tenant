@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { customCallable } from '../../services/apiClient';
@@ -45,6 +45,16 @@ const VerCuenta = (): JSX.Element => {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GetPublicAccountResponse | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const lookup = useRef(0);
+
+  useEffect(() => {
+    lookup.current++;
+    setToken(initialToken);
+    setResult(null);
+    setError(null);
+    setLoading(false);
+    return () => { lookup.current++; };
+  }, [initialToken]);
 
   const handleConsultar = async () => {
     if (!token) {
@@ -56,21 +66,29 @@ const VerCuenta = (): JSX.Element => {
     setError(null);
     setResult(null);
     setShowPreview(false);
+    const request = ++lookup.current;
 
     try {
       const res = await customCallable<GetPublicAccountResponse>('getPublicAccount', { token });
+      if (request !== lookup.current) return;
 
       if (!res.data.success) {
         setError(res.data.error || 'Token inválido o expirado.');
         return;
       }
 
-      setResult(res.data);
+      const account = res.data.account;
+      const credential = Object.fromEntries(['email', 'password', 'profileName', 'profilePin']
+        .filter(key => typeof account.credential?.[key] === 'string')
+        .map(key => [key, account.credential[key]]));
+      // Older responses contain generated email/code data. Until the separate
+      // IMAP feature exists, display only authorized account fields, never that data.
+      setResult({ success: true, account: { ...account, credential }, codeAvailability: 'unavailable' });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error de conexión';
-      setError(msg);
+      if (request === lookup.current) setError(msg);
     } finally {
-      setLoading(false);
+      if (request === lookup.current) setLoading(false);
     }
   };
 
@@ -98,6 +116,8 @@ const VerCuenta = (): JSX.Element => {
   };
 
   const handleLimpiar = () => {
+    lookup.current++;
+    setLoading(false);
     setToken('');
     setCaso('');
     setResult(null);
@@ -176,7 +196,13 @@ const VerCuenta = (): JSX.Element => {
                   autoComplete="off"
                   placeholder="Ingresá el token del servicio"
                   value={token}
-                  onChange={(e) => setToken(e.target.value)}
+                  onChange={(e) => {
+                    lookup.current++;
+                    setToken(e.target.value);
+                    setResult(null);
+                    setError(null);
+                    setLoading(false);
+                  }}
                   className="w-full bg-gray-900/50 border border-gray-600 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors"
                   required
                 />
@@ -191,7 +217,6 @@ const VerCuenta = (): JSX.Element => {
                   value={caso}
                   onChange={(e) => setCaso(e.target.value)}
                   className="w-full bg-gray-900/50 border border-gray-600 rounded-lg px-4 py-3 text-white focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors"
-                  required
                 >
                   {CASOS.map((c) => (
                     <option key={c.value} value={c.value} className="bg-gray-800 text-white">
@@ -226,10 +251,8 @@ const VerCuenta = (): JSX.Element => {
             {/* Helper */}
             <div className="mt-4 p-4 bg-gray-900/50 rounded-lg border border-gray-700/50 text-sm text-gray-400 space-y-1">
               <p className="font-medium text-gray-300 mb-2">PASOS A SEGUIR:</p>
-              <p>1. Solicitá el código desde el dispositivo con el cual intentaste entrar.</p>
-              <p>2. Seleccioná el caso que deseas consultar.</p>
-              <p>3. Hacé clic en consultar.</p>
-              <p>4. El código puede tardar de 2 a 3 minutos en llegar. Verificá que la hora de llegada coincida con la vigencia esperada.</p>
+              <p>Hacé clic en consultar para ver los datos del perfil asignado a este enlace.</p>
+              <p>La consulta de códigos por correo no está disponible.</p>
             </div>
           </form>
         </motion.div>
@@ -249,6 +272,9 @@ const VerCuenta = (): JSX.Element => {
             </div>
 
             <div className="p-5 space-y-4">
+              {result.codeAvailability === 'unavailable' && (
+                <p className="text-sm text-gray-400">Consulta de códigos por correo no disponible.</p>
+              )}
               {/* Código en caja destacada */}
               {result.lastEmail?.code && (
                 <div className="flex items-center justify-between gap-4 p-4 bg-gradient-to-r from-yellow-500/20 to-yellow-600/10 border border-yellow-500/30 rounded-xl">

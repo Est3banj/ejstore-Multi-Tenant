@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useEffectiveTenantId } from '../../store';
 import { saveEmailConfig, getEmailConfig, testEmailConnection, checkEmailStatus } from '../../services/marketplace';
-import { adminFunctions } from '../../services/firebase';
 import {
   Mail,
   CheckCircle,
@@ -49,7 +48,7 @@ const ImapForm = ({
       if (!tenantId) return;
       setLoading(true);
       try {
-        const result = await getEmailConfig(tenantId, docId, adminFunctions);
+        const result = await getEmailConfig(tenantId, docId);
         if (result.config) {
           setEmail(result.config.email);
           setHost(result.config.host || DEFAULT_HOST);
@@ -58,7 +57,7 @@ const ImapForm = ({
           // Verificamos conexión usando la contraseña guardada en Firestore
           setConnectionStatus('checking');
           try {
-            const status = await checkEmailStatus(tenantId, docId, adminFunctions);
+            const status = await checkEmailStatus(tenantId, docId);
             setConnectionStatus(status.connected ? 'connected' : 'disconnected');
           } catch {
             setConnectionStatus('disconnected');
@@ -75,7 +74,7 @@ const ImapForm = ({
     setSaveResult(null);
     setTestResult(null);
     try {
-      await saveEmailConfig({ tenantId, email: email.trim(), password: password.trim(), host: host.trim(), port, docId }, adminFunctions);
+      await saveEmailConfig({ tenantId, email: email.trim(), password: password.trim(), host: host.trim(), port, docId });
       setSaveResult({ success: true, message: 'Configuración guardada' });
       setHasExisting(true);
       setChanged(false);
@@ -90,7 +89,7 @@ const ImapForm = ({
     setTestResult(null);
     setConnectionStatus('checking');
     try {
-      const result = await testEmailConnection({ email: email.trim(), password: password.trim(), host: host.trim(), port }, adminFunctions);
+      const result = await testEmailConnection({ email: email.trim(), password: password.trim(), host: host.trim(), port });
       setTestResult(result);
       setConnectionStatus(result.success ? 'connected' : 'disconnected');
     } catch (err: any) {
@@ -103,7 +102,7 @@ const ImapForm = ({
     if (!tenantId) return;
     setConnectionStatus('checking');
     try {
-      const status = await checkEmailStatus(tenantId, docId, adminFunctions);
+      const status = await checkEmailStatus(tenantId, docId);
       setConnectionStatus(status.connected ? 'connected' : 'disconnected');
     } catch {
       setConnectionStatus('disconnected');

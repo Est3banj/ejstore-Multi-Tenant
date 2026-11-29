@@ -52,6 +52,7 @@ function runtime(env = {}, databaseFails = false, overrides = {}) {
     getAdmin: () => { calls.init++; },
     auth: () => ({ verifyIdToken: async token => {
       calls.auth++;
+      if (token === 'synthetic-other') return { uid: 'other', tenantId: 'b' };
       if (token !== 'synthetic-owner') throw new Error('fixture invalid token');
       return { uid: 'owner' };
     } }),
@@ -111,14 +112,64 @@ test('real public account handler remains anonymous and returns only existing co
   const response = await request(r, { path: '/api/getPublicAccount', headers: { Origin: 'https://tenant.example.invalid' }, body: { data: { token: 'A'.repeat(20) } } });
   assert.equal(response.status, 200);
   assert.equal(response.body.result.success, true);
-  assert.deepEqual(Object.keys(response.body.result).sort(), ['success', 'account', 'lastEmail'].sort());
+  assert.deepEqual(Object.keys(response.body.result).sort(), ['success', 'account', 'lastEmail', 'codeAvailability'].sort());
   assert.deepEqual(Object.keys(response.body.result.account).sort(), ['credential', 'serviceName', 'status', 'createdAt', 'expiresAt'].sort());
-  assert.deepEqual(response.body.result.account.credential, {});
-  assert.equal(response.text.includes('FICTIONAL'), false);
+  assert.deepEqual(response.body.result.account.credential, { email: 'fixture@example.invalid', password: 'FICTIONAL' });
+  assert.equal(response.body.result.lastEmail, null);
+  assert.equal(response.body.result.codeAvailability, 'unavailable');
   assert.equal(response.text.includes('NEVER-RETURN'), false);
   assert.equal(response.headers['cache-control'], 'private, no-store');
   assert.match(response.headers.vary, /Origin/);
   assert.equal(r.calls.auth, 0);
+});
+
+test('public capability is independent of another signed session, while selectors and expiry fail generically', async () => {
+  const base = { path: '/api/getPublicAccount', headers: { Authorization: 'Bearer synthetic-other' },
+    body: { data: { token: 'A'.repeat(20) } } };
+  const r = runtime();
+  assert.equal((await request(r, base)).status, 200);
+  assert.equal(r.calls.auth, 1, 'optional Bearer verification remains unchanged; it cannot override capability scope');
+  const privateResult = await request(runtime(), { path: '/api/getPurchaseCredentials', headers: base.headers, body: { data: { purchaseId: 'p' } } });
+  assert.equal(privateResult.status, 404, 'another signed user still cannot use private purchase recovery');
+  for (const body of [{ data: { token: 'A'.repeat(20), tenantId: 'b' } }, { data: { token: '../bad' } }]) {
+    const rejected = await request(runtime(), { ...base, body });
+    assert.equal(rejected.status, 404);
+    assert.equal(rejected.body.error.message, 'Link no disponible');
+    assert.equal(rejected.text.includes('FICTIONAL'), false);
+  }
+  const expired = runtime({}, false, { [`public_links/${'A'.repeat(20)}`]: { status: 'active', expiresAt: new Date('2000-01-01') } });
+  const result = await request(expired, base);
+  assert.equal(result.status, 404); assert.equal(expired.calls.db, 1);
+  assert.equal(result.text.includes('FICTIONAL'), false);
+});
+
+test('public HTTP response scopes bulk shared-parent PINs and never returns SMTP or link payload', async () => {
+  const r = runtime({}, false, {
+    'purchases/p': { status: 'active', customerId: 'owner', tenantId: 'a', serviceId: 's', profiles: [
+      { accountId: 'c', profileId: 'own', assignmentId: 'p_0' },
+      { accountId: 'c', profileId: 'sibling', assignmentId: 'p_1', credential: { password: 'SIBLING-PRIVATE' } },
+    ] },
+    [`public_links/${'A'.repeat(20)}`]: { status: 'active', purchaseId: 'p', serviceId: 's', accountId: 'c',
+      profileId: 'own', accountIndex: 0, assignmentId: 'p_0', expiresAt: new Date('2099-01-01'), credential: { password: 'OLD-PAYLOAD' } },
+    'services/s/accounts/c': { status: 'available', credential: { email: 'fixture@example.invalid', password: 'FICTIONAL', smtp: 'SMTP-PRIVATE', profilePin: 'PARENT-PRIVATE' } },
+    'services/s/accounts/c/profiles/own': { status: 'sold', soldTo: 'owner', purchaseId: 'p_0', name: 'Own profile', pin: 'OWN-PIN' },
+    'services/s/accounts/c/profiles/sibling': { status: 'sold', soldTo: 'owner', purchaseId: 'p_1', pin: 'SIBLING-PIN' },
+  });
+  const response = await request(r, { path: '/api/getPublicAccount', body: { data: { token: 'A'.repeat(20) } } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.result.account.credential, { email: 'fixture@example.invalid', password: 'FICTIONAL', profileName: 'Own profile', profilePin: 'OWN-PIN' });
+  for (const hidden of ['SIBLING-', 'SMTP-PRIVATE', 'PARENT-PRIVATE', 'OLD-PAYLOAD']) assert.equal(response.text.includes(hidden), false);
+});
+
+test('missing public credential returns unavailable without a fake code; private role endpoint still requires auth', async () => {
+  const r = runtime({}, false, { 'services/s/accounts/c': { status: 'sold', soldTo: 'owner', purchaseId: 'p' } });
+  const response = await request(r, { path: '/api/getPublicAccount', body: { data: { token: 'A'.repeat(20) } } });
+  assert.equal(response.status, 503);
+  assert.equal(response.body.error.code, 'unavailable');
+  assert.equal('result' in response.body, false);
+  const role = runtime();
+  assert.equal((await request(role, { path: '/api/getUserRole', body: { data: {} } })).status, 401);
+  assert.equal(role.calls.db, 0);
 });
 
 test('public link errors, JSON errors, CORS and preflight all carry no-store; unavailable links are indistinguishable', async () => {
