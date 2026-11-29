@@ -13,6 +13,11 @@ spec.loader.exec_module(recipe)
 
 
 class AuthorizationTests(unittest.TestCase):
+    def test_sdk_documentation_is_not_a_runtime_reference(self):
+        recipe.reject_host_reference(b"* const localFilename = '/Users/stephen/Photos/image.png';")
+        with self.assertRaises(AssertionError):
+            recipe.reject_host_reference(b"require('/Users/esteban/ejstore-Multi-Tenant/api.cjs')")
+
     def setUp(self):
         self.env = patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch",
             "APPROVED_SOURCE": recipe.SOURCE, "GITHUB_REPOSITORY": recipe.REPOSITORY})

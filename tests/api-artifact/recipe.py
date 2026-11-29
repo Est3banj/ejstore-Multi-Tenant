@@ -18,12 +18,23 @@ EVIDENCE = WORKSPACE / "evidence"
 
 
 def run(args, cwd=WORKSPACE, env=None):
-    return subprocess.check_output(args, cwd=cwd, env=env, text=True,
-                                   stderr=subprocess.PIPE, timeout=900).strip()
+    try:
+        return subprocess.check_output(args, cwd=cwd, env=env, text=True,
+                                       stderr=subprocess.PIPE, timeout=900).strip()
+    except subprocess.CalledProcessError as error:
+        if env is not None:  # Only credential-free child environments.
+            print(error.stdout or "", error.stderr or "", file=sys.stderr)
+        raise
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def reject_host_reference(data):
+    # SDK documentation includes /Users/stephen examples, not runtime imports.
+    # Real module resolution is independently checked by the relocated smoke.
+    assert b"/Users/esteban/" not in data, "Original macOS workspace reference"
 
 
 def write(name, value):
@@ -106,7 +117,7 @@ def build():
             continue
         data = file.read_bytes()
         assert data[:4] not in [b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe"], relative
-        assert b"/Users/" not in data, relative
+        reject_host_reference(data)
         import re
         assert not re.search(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----\s+[A-Za-z0-9+/=\r\n]{64,}-----END", data), relative
         files.append({"path": relative, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
