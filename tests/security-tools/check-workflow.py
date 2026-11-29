@@ -12,12 +12,18 @@ text = path.read_text()
 # BaseLoader preserves the literal key `on` (YAML 1.1 SafeLoader makes it True).
 workflow = yaml.load(text, Loader=yaml.BaseLoader)
 assert set(workflow) == {"name", "on", "permissions", "concurrency", "jobs"}
-assert workflow["on"] == {"workflow_dispatch": ""}
+inputs = workflow["on"]["workflow_dispatch"]["inputs"]
+assert set(inputs) == {"generate_linux_api", "artifact_source_sha"}
+assert inputs["generate_linux_api"]["type"] == "boolean"
+assert inputs["generate_linux_api"]["default"] == "false"
+assert inputs["artifact_source_sha"]["default"] == "ca87f97ed8b3047374f929b103c565f4d24803e2"
+assert set(workflow["on"]) == {"workflow_dispatch"}
 assert workflow["permissions"] == {"contents": "read"}
 assert workflow["concurrency"]["cancel-in-progress"] == "false"
-assert set(workflow["jobs"]) == {"validation"}
+assert set(workflow["jobs"]) == {"validation", "linux_api"}
 job = workflow["jobs"]["validation"]
-assert set(job) == {"name", "runs-on", "timeout-minutes", "defaults", "env", "steps"}
+assert set(job) == {"if", "name", "runs-on", "timeout-minutes", "defaults", "env", "steps"}
+assert job["if"] == "${{ github.event_name == 'workflow_dispatch' && !inputs.generate_linux_api }}"
 assert job["runs-on"] == "ubuntu-24.04"
 assert 1 <= int(job["timeout-minutes"]) <= 30
 assert job["defaults"] == {"run": {"shell": "bash"}}
@@ -69,4 +75,24 @@ for package in installs:
 tools = json.loads((root / "tests/security-tools/package-lock.json").read_text())
 assert tools["packages"]["node_modules/firebase-tools"]["version"] == "15.15.0"
 assert "test:baseline" not in text and "diagnostic:denial" not in text
+artifact = workflow["jobs"]["linux_api"]
+assert set(artifact) == {"name", "if", "runs-on", "timeout-minutes", "permissions", "steps"}
+assert artifact["if"] == "${{ github.event_name == 'workflow_dispatch' && inputs.generate_linux_api == true }}"
+assert artifact["permissions"] == {"contents": "read", "actions": "read"}
+assert artifact["runs-on"] == "ubuntu-24.04" and int(artifact["timeout-minutes"]) == 20
+assert [s.get("run") for s in artifact["steps"] if "run" in s] == [
+    "python3 recipe/tests/api-artifact/recipe.py proof",
+    "python3 recipe/tests/api-artifact/recipe.py build",
+]
+assert [s["with"] for s in artifact["steps"] if s.get("uses") == "actions/checkout@v4"] == [
+    {"path": "recipe", "persist-credentials": "false"},
+    {"ref": inputs["artifact_source_sha"]["default"], "path": "candidate-sources", "persist-credentials": "false"},
+]
+assert artifact["steps"][1]["env"] == {
+    "GH_TOKEN": "${{ github.token }}", "APPROVED_SOURCE": "${{ inputs.artifact_source_sha }}"}
+assert artifact["steps"][3]["with"] == {"node-version": "22.23.5"}
+assert artifact["steps"][5]["uses"] == "actions/upload-artifact@v4"
+assert artifact["steps"][5]["with"]["path"] == "evidence/"
+assert artifact["steps"][5]["with"]["if-no-files-found"] == "error"
+assert not re.search(r"\b(deploy|publish|pull|promote|rollback)\b", "\n".join(s.get("run", "") for s in artifact["steps"]), re.I)
 print("PASS: manual-only YAML, read-only permissions, four isolated locks, five gates + P0, no release commands, Bash syntax")

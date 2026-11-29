@@ -2,6 +2,15 @@ name: Manual security and compatibility (no release)
 
 on:
   workflow_dispatch:
+    inputs:
+      generate_linux_api:
+        description: 'Generate and verify API only in isolated Linux (no release)'
+        type: boolean
+        default: false
+      artifact_source_sha:
+        description: 'Approved immutable source (only ca87 is authorized)'
+        type: string
+        default: ca87f97ed8b3047374f929b103c565f4d24803e2
 
 permissions:
   contents: read
@@ -12,6 +21,7 @@ concurrency:
 
 jobs:
   validation:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.generate_linux_api }}
     name: Isolated security and compatibility / Node 22
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -110,3 +120,42 @@ jobs:
           printf 'Frozen candidate: 14 validator tests including 23 HTTP + 15 public links; exact checked-out source hashes PASS, releaseReady=false, final release exit 1 asserted.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'Baseline characterization was not run as a security gate.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'NO-GO: API/frontend artifacts, provenance, staging/domain matrix, legacy and historical compatibility still require separate verification and authorization.\n' >> "$GITHUB_STEP_SUMMARY"
+
+  linux_api:
+    name: Manual Linux x64 API artifact only
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_linux_api == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout committed recipe
+        uses: actions/checkout@v4
+        with:
+          path: recipe
+          persist-credentials: false
+      - name: Verify immutable source and successful prior validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_SOURCE: ${{ inputs.artifact_source_sha }}
+        run: python3 recipe/tests/api-artifact/recipe.py proof
+      - name: Checkout approved source separately
+        uses: actions/checkout@v4
+        with:
+          ref: ca87f97ed8b3047374f929b103c565f4d24803e2
+          path: candidate-sources
+          persist-credentials: false
+      - name: Setup exact official Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Generate and verify standalone API only
+        run: python3 recipe/tests/api-artifact/recipe.py build
+      - name: Upload verified API and provenance only
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-api-ca87-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
