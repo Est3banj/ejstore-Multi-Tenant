@@ -1,5 +1,43 @@
 {
   "schemaVersion": 1,
+  "additionalReviewedPaths": [
+    "scripts/delivery-inventory.test.mjs",
+    "functions/services/idempotencyService.js",
+    "functions/tests/integration/idempotency.test.js"
+  ],
+  "technicalFollowup": {
+    "committedSource": "966d00dbd15bb9694e6f17401d3a360c30636598",
+    "role": "Uncommitted local corrections to postcommit inventory, Firebase peers/clean install and purchase contention. Original selection base and historical evidence retained; no new Git/build/publication authorization. See delivery-closure.md.",
+    "exactDelta": {
+      "base": "966d00dbd15bb9694e6f17401d3a360c30636598",
+      "status": "GO_LOCAL_COMMIT_PENDING_EXPLICIT_AUTHORIZATION_RELEASE_NO_GO",
+      "count": 18,
+      "modify": 17,
+      "add": 1,
+      "delete": 0,
+      "hashAlgorithm": "SHA256 of complete file bytes. This review JSON and delivery-selection.json omit hashes here to avoid self-reference/cycles; the inventory hashes this review JSON and retains its own no-selfhash convention. This exact delta is separate from the 344-path proposal against the original b463d89 base.",
+      "paths": [
+        { "path": "docs/delivery-closure.md", "action": "modify", "sha256": "d56beea620f8213162f7c6913781f98668d92e7c66b9e883a9317c9d11af400c" },
+        { "path": "docs/delivery-selection-review.json", "action": "modify", "hashOmitted": "self-reference" },
+        { "path": "docs/delivery-selection-review.md", "action": "modify", "sha256": "1053ad3703703052660a69a23b18af476345482b5a2aa6b96373a00578e4963b" },
+        { "path": "docs/delivery-selection.json", "action": "modify", "hashOmitted": "cycle with this review; inventory has no selfhash" },
+        { "path": "functions/services/idempotencyService.js", "action": "modify", "sha256": "5ffe1e80b3bf960a57b2d616050c16c753876ce88f780598be3bcb998a76da68" },
+        { "path": "functions/services/purchaseService.js", "action": "modify", "sha256": "640f7b43c38d2e650002312d7dc9fe474aaab977fc2fae39e8425bfd4c8c6575" },
+        { "path": "functions/tests/integration/idempotency.test.js", "action": "modify", "sha256": "074d1d9ac56a062fa6e10299e059e890627d2c733ddec1b969d9f03582b83382" },
+        { "path": "functions/tests/integration/membershipConsumers.test.js", "action": "modify", "sha256": "eafc6f2e2b67979d4be56a8cdd04d0a54aabba35eb3a267b38e4d5c0e940c8a0" },
+        { "path": "functions/tests/integration/purchases.test.js", "action": "modify", "sha256": "6ae2e71f69eb14130a0c3b5d862b30e1886d93e378819633cf5a2c1caf939e4d" },
+        { "path": "openspec/changes/migracion-functions-vercel/apply-progress.md", "action": "modify", "sha256": "20ef5854854bb61ee6e1f27600350580d791ba3a5a9b92a5e1005989d62edae7" },
+        { "path": "openspec/changes/migracion-functions-vercel/design.md", "action": "modify", "sha256": "3f1c2647383197e1512af05c90074a67bb6ed75b7b3a271716aea7fee1652b1c" },
+        { "path": "openspec/changes/migracion-functions-vercel/tasks.md", "action": "modify", "sha256": "660ec14ce3da02ee09146c41454a5f11e3f1d844ca63ae6d1099f0c582078024" },
+        { "path": "package-lock.json", "action": "modify", "sha256": "d748cc276e136031308874aa5f406e83cd600498ea8366e28c8a7f831be91cb6" },
+        { "path": "package.json", "action": "modify", "sha256": "5a9bd8881539ac957858b0e4e752fd25b5cfea02a9a26a893c7095459552e08a" },
+        { "path": "scripts/delivery-inventory.mjs", "action": "modify", "sha256": "5def0d3a1b8bae8acceb694a702c3f6a0eaac98194cb2bcc251aace5596d3a77" },
+        { "path": "scripts/delivery-inventory.test.mjs", "action": "add", "sha256": "673dba897f65ddf29d7f8b4733b731a577e1cce8b29094527547b0d684f739fe" },
+        { "path": "scripts/validate-vercel.mjs", "action": "modify", "sha256": "317ad0d53937bf32a435cbb1dd5e483d8a89b4b2e7ec7eaa0e38995a59014ae4" },
+        { "path": "tests/security-rules/run-backend.mjs", "action": "modify", "sha256": "6467fc6813f450b1b0dd2920ad99bc82c7e37a1c03cbcea13d25e00cb0b1a32c" }
+      ]
+    }
+  },
   "status": "SOURCE_SELECTION_CLOSED_PENDING_COMMIT_AUTHORIZATION_RELEASE_NO_GO",
   "base": "b463d89a5c5f4be8d268f1e3d4ae7805282fbf13",
   "originalInventory": {

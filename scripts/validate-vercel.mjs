@@ -39,6 +39,7 @@ if (process.argv[2] !== '--lint') {
   const env = { ...process.env, PATH: [dirname(process.execPath), join(root, 'tests/security-tools/node_modules/.bin'), process.env.PATH].join(delimiter) };
   const steps = [
     ['npm', ['run', 'lint']],
+    [process.execPath, ['--test', 'scripts/delivery-inventory.test.mjs']],
     [process.execPath, ['scripts/vercel-source-boundary.mjs']],
     [process.execPath, ['scripts/delivery-inventory.mjs', '--check']],
     // Regression of the historical inspector AND negative current drift check;

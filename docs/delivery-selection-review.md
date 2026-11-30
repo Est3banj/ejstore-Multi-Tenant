@@ -1,5 +1,167 @@
 # Revisión de selección antes de versionar — 2026-11-30
 
+## Dictamen final del delta sobre966d00d — GO local / release NO-GO
+
+Este encabezado supersede el paso pendiente de revisión del bloque de abajo.
+HEAD verificado `966d00dbd15bb9694e6f17401d3a360c30636598`; índice vacío.
+**Próxima selección:18 rutas,17 modify +1 add, sin deletes.** No confundir con
+las344 rutas del inventario relativo a b463d89. No se autoriza Git por este dictamen.
+La cache tracked previa y todos los untracked operativos/Cypress siguen fuera.
+
+### Selección cerrada por grupo
+
+- Financiero/idempotencia (2): `functions/services/idempotencyService.js`,
+  `functions/services/purchaseService.js`.
+- Regresiones reales (3): `functions/tests/integration/idempotency.test.js`,
+  `functions/tests/integration/membershipConsumers.test.js`,
+  `functions/tests/integration/purchases.test.js`.
+- Checker/gates (4): `scripts/delivery-inventory.mjs`,
+  `scripts/delivery-inventory.test.mjs` (**única alta**),
+  `scripts/validate-vercel.mjs`, `tests/security-rules/run-backend.mjs`.
+- Dependencias (2): `package.json`, `package-lock.json`.
+- Evidencia/selección (4): `docs/delivery-closure.md`,
+  `docs/delivery-selection-review.md`, `docs/delivery-selection-review.json`,
+  `docs/delivery-selection.json`.
+- Planes (3): `openspec/changes/migracion-functions-vercel/apply-progress.md`,
+  `openspec/changes/migracion-functions-vercel/design.md`,
+  `openspec/changes/migracion-functions-vercel/tasks.md`.
+
+SHA256 de16 rutas en review.json → technicalFollowup.exactDelta. Ese JSON y el
+inventario se listan sin selfhash/ciclo: inventario hashea review.json; el hash
+final del inventario se entrega fuera de sí mismo. No se cambian hashes frozen.
+
+### Hallazgos y disposición
+
+1. **Corregido en esta revisión:** el checker anterior permitía una base cambiada
+   en ambos JSON y regeneración exitosa (fixture RED: exit1 del test porque el
+   checker devolvía0). Ahora usa el inventario committed966d00d como ancla de base,
+   alcance anterior y tombstones; rechaza también entradas forjadas para rutas
+   desconocidas, promoción de formerly-unchanged y reintroducción vía regenerar.
+   Extensiones explícitas de review.json siguen siendo decisiones humanas, no
+   autorización automática. El código del checker y su ancla deben revisarse.
+2. **Atomicidad confirmada:** single/bulk escriben saldo, asignación/contadores,
+   compra y ledger dentro de la misma transacción; ledger usa purchaseId como ID.
+   Lecturas de stock anteceden escrituras. Ahora bulk comprueba ledger positivo,
+   mismas keys (una asignación/débito/ledger) y rollback completo de quantity2.
+   No se movieron links/notificaciones a esa transacción.
+3. **Claims/membresía:** sólo cambia la inyección de pruebas, no las decisiones
+   de autoridad. Se intercepta users/uid antes de su lectura en la transacción;
+   se exige que haya ocurrido. Purchase/diamond/spin niegan revocación sin efectos.
+   Bulk sólo tiene prechecks de tenant/activo; el callback fresco revalida saldo,
+   no tenant/isActive ni tenant del servicio. Ese TOCTOU ya existe en HEAD; requiere
+   decisión/pruebas separadas si se exige revocación bulk concurrente.
+4. **Idempotencia limitada, no exactly-once:** sólo gRPC numérico6 pierde claim;
+   14/3/string already-exists y demás errores propagan sin ejecutar negocio.
+   Resultado se guarda DESPUÉS de negocio/links/notificaciones. Un fallo posterior
+   al débito o al persistir resultado borra el claim y permite repetir operación.
+   Expirado retenido: lectura devuelve null, create pierde y termina en timeout;
+   eliminado: la misma key puede ejecutar de nuevo.30 sleeps no son deadline30s
+   estricto porque cada read agrega I/O. Key tenant:key sin binding actor/payload,
+   límite preexistente: no certifica reuso entre actores/operaciones del tenant.
+   Cambiar ese contrato exige identidad financiera persistente; queda separado.
+5. **Dependencias:** Firebase11.10.0 satisface SDK^11.3/12 y adapter2.1.1. Diff de
+   lock revisado: versiones modificadas Firebase/@firebase y @grpc/grpc-js usado
+   por Firestore; altas bajo Firebase, web-vitals anidado; bajas vertexai-preview y
+   undici del cierre anterior. Sin cambios de versiones ajenos a ese cierre.
+   Browser-condition imports34 exports PASS; no es ejecución en navegador ni E2E.
+   Core CJS/React ESM válidos; React CJS conserva incompatibilidad upstream ya
+   documentada. No hay consumidor SPA del SDK fuera de los generados.
+6. **Scan sin valores:**18 rutas seleccionadas, patrones de claves privadas,
+   Google/GitHub/AWS y asignaciones de secretos sin hallazgos. Paths absolutos
+   aparecen sólo en historia documental previa de design/apply-progress (no son
+   inputs ejecutables nuevos); no se reescribe esa evidencia. No equivale a escáner
+   universal de secretos.68 rutas excluidas/events/cache/históricos preservadas.
+
+### Evidencia nueva y reutilizada
+
+| Comando/verificación | Resultado |
+|---|---|
+| `node --test scripts/delivery-inventory.test.mjs` antes de ampliar negativos | PASS, pero no cubría alteración coordinada |
+| Mismo test con negativo coordinado antes del fix | RED esperado, checker regeneraba con base alterada |
+| `npm exec --offline --package=node@22 -- node --test scripts/delivery-inventory.test.mjs TMP/opencode/technical-review-idempotency.test.mjs` final |4/4 PASS,0 skips/todo; tres diagnósticos VM no son emulador |
+| `python3 TMP/opencode/technical-review-backend.py` | exit0,3 suites101/101,0 skips/todo, emuladores loopback/demo; reutiliza dependencias instaladas del snapshot limpio, fuentes actuales |
+| eslint Node22 sobre checker, fixture y purchases.test.js | exit0, sin errores/warnings |
+| `npm ls firebase @tanstack-query-firebase/react @dataconnect/generated` en snapshot | exit0, Firebase11.10.0 deduped |
+| Node22 `--conditions=browser` imports app/auth/firestore/storage/analytics/data-connect + React ESM |34 exports PASS, sin inicializar Firebase |
+| `python3 TMP/opencode/technical-review-audit.py` |18 rutas; preservación68; ocho locks intactos; log integral SHA coincide |
+
+Baseline integral verificado por bytes:492 de495 fuentes iguales antes de esta
+anotación; diferencias exclusivamente checker, fixture y purchases.test.js. Se
+añade luego evidencia documental y hashes. Por eso se ejecutan regresiones/lint
+específicos y no se repite backend506/API75/P080/frontend505/unit149 ni reglas/
+contratos del gate anterior. El gate previo NO se atribuye a los bytes nuevos.
+Log integral original SHA25675f6bad7f2c7de48541c8164e622482a0bdfde3d063094d9a3f3d7aaa96d358b.
+Log nuevo: TMP/opencode/technical-review-backend.log; helpers de revisión quedan
+fuera del repo. Check final inventario y diff --check se ejecutan tras cerrar hashes.
+
+**GO para solicitar autorización stage+commit SOLO de estas18 rutas.** Release
+NO-GO independiente: E2E dominio, artefactos/procedencia, preflight remoto y
+política/reconciliación histórica pendientes; hooks nativos no ejecutados y React
+CJS no certificados. No se ejecutó build ni operación Git mutante en este repo.
+
+## Verificación postcommit y correcciones locales — 2026-11-30
+
+HEAD permanece `966d00dbd15bb9694e6f17401d3a360c30636598`; padre/base de selección
+`b463d89a5c5f4be8d268f1e3d4ae7805282fbf13`. No confundir ese commit342 con las
+correcciones locales de este bloque. R6 y sus hashes originales siguen recuperables
+en ese commit; no se alteran patches/sources ni hashes de release históricos.
+La base del inventario sigue b463d89; `already_in_base` y el texto legacy
+“Already in HEAD” conservado en reasons se refieren a ESA base elegida.
+
+### Evidencia ejecutada con dependencias limpias
+
+Scratch aprobado: directorio `technical-block-clean` dentro de TMP/opencode.
+Preparado desde archivo Git de HEAD y overlay de las rutas locales revisadas, sin
+env reales/reportes/excluidos ni node_modules heredados. Cada paquete se instaló
+con `npm ci --ignore-scripts --no-audit --no-fund`, Node22.23.5: **8/8 exit0**, hashes
+de todos los locks iguales antes/después. Incluye events sólo en el snapshot;
+su fuente/lock en el repo siguen intactos. No se ejecutó lifecycle/build alguno.
+
+| Verificación | Resultado |
+|---|---|
+| Checker original `node scripts/delivery-inventory.mjs --check` en repo postcommit | exit1, disposition drift `.env.example` |
+| Fixture Git `node --test scripts/delivery-inventory.test.mjs` con checker original | exit1 esperado, pasa precommit y falla tras commit de fixture |
+| Misma fixture con corrección | exit0; antes/después commit; negativos de bytes/hunks, tombstone, metadata, ruta desconocida incluso committed y cambio fuera de scope |
+| Instalación root anterior + `npm ls firebase @tanstack-query-firebase/react @dataconnect/generated` | ci exit0 con ERESOLVE; ls exit1, Firebase10.14.1 invalid |
+| Root corregido y mismos ls/imports | ci/ls exit0, Firebase11.10.0, SDK file local, adapter2.1.1; core CJS y React ESM cargan sin red |
+| Baseline carrera natural,12 muestras |50/50 total PASS; duplicados1062–4562ms; lock2–3.5s, negocio18–28ms |
+| Fixture con scheduling controlado1000ms, deadline original5000ms | antes4/4 timeout; después4/4 PASS2102–2982ms; ejecución filtrada, no gate |
+| Primer backend ampliado |504/506; dos inyecciones de autoridad dependían de ordinal del lock; corregidas para interceptar users/uid dentro de la transacción real |
+| Gate fuente limpio `npm run validate:vercel` | exit0; incluye lint global0/0, seleccionado40, boundary51, inventory554, typechecks, API75, backend18/506, P080, reglas19/31/14, handlers29, contratos221, runtime23, events5, frontend53/505, histórico14+32 y checker workflow |
+| `npm --prefix functions run test:unit -- --runInBand` en snapshot limpio |13 suites149/149, exit0 |
+
+El backend final incluye idempotency y no acepta skips/todos. Compras comprueban
+saldo, ledger por purchaseId, asignación única, contadores y claves iguales/distintas
+con stock escaso. Rollback inyectado antes del ledger deja cero compras/débitos/sold.
+Los límites de hooks nativos, React CJS y cache24h/postbusiness están en closure;
+no se convierten estos resultados en garantía universal de noflaky/exactly-once.
+
+Logs locales preservados bajo TMP/opencode: `technical-block-install-results.json`,
+`technical-block-install-{root,api,functions,tests-security-*,events}.log`,
+`technical-block-checker-red.log`, `technical-block-race-before{,-stress,-scheduled}.log`,
+`technical-block-race-after-scheduled.log`, `technical-block-final-gate.log`.
+Preparación/instalación/diagnóstico: `technical-block-{snapshot,install,race,scheduled,gate}.py`.
+Son evidencia local, no inputs de release ni dependencia del repo. El gate completo
+se repite tras el último refuerzo de integridad del checker; resultado exacto en
+apply-progress. Los documentos posteriores sólo actualizan evidencia/inventario.
+
+**Pasada final efectiva:** exit0 en278.39s, mismos contadores; duplicado original y
+seis muestras mismas keys ~1.06s, distintas keys stock1/2:3319/3154ms. Log final
+SHA256 `75f6bad7f2c7de48541c8164e622482a0bdfde3d063094d9a3f3d7aaa96d358b`.
+Se comprobó igualdad de495 fuentes no excluidas + manifiesto repo/snapshot y de los
+ocho locks instalados;68 rutas preservadas coinciden con hashes de la entrega342.
+El delta de este bloque es17 tracked +1 nueva; cache previa no es parte del delta.
+Esta anotación y resumen se agregan después del gate, con regeneración/check de
+inventario y diff --check; no se repiten suites por metadata documental solamente.
+
+Selección actual respecto de base original:554 entradas (154 sin cambios,343
+candidatas,57 excluidas), propuesta344 =153 modify/189 add/2 delete, SIN autorización
+de Git. Incremento de2: prueba del checker y servicio idempotency antes sin cambios.
+`additionalReviewedPaths` identifica estas ampliaciones del bloque explícito; no
+habilita rutas desconocidas ni aprueba reportes/monitoring/seeds/Cypress del usuario.
+El manifiesto conserva la convención sin selfhash y agrega patchSha256 determinista
+para contenido existente en base; su metadata también se compara íntegramente.
+
 ## Cierre vigente R6 — selección exacta de cambios
 
 Este bloque supersede las menciones de HOLD/condicional Cypress de los registros

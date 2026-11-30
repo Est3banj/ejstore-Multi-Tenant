@@ -63,10 +63,11 @@ describe('Idempotency Service Integration Tests', () => {
   });
 
   describe('Idempotency store down → operation rejected', () => {
-    test('store error propagates, operation never runs, zero docs created', async () => {
+    test.each([14, 3, 'already-exists'])('store error %s propagates, operation never runs, zero docs created', async code => {
       const key = 'idem-key-storedown-01';
       const operation = jest.fn(async () => ({ purchaseId: 'p-3' }));
-      const spy = jest.spyOn(db, 'runTransaction').mockRejectedValue(new Error('firestore down'));
+      const ref = db.collection(IDEMPOTENCY_COLLECTION).doc(docId(tenantId, key));
+      const spy = jest.spyOn(Object.getPrototypeOf(ref), 'create').mockRejectedValue(Object.assign(new Error('firestore down'), { code }));
 
       await expect(withIdempotency(key, tenantId, operation)).rejects.toThrow('firestore down');
 

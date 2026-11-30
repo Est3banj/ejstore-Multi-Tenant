@@ -80,16 +80,22 @@ describe('Authoritative membership consumers', () => {
   test.each(['purchase', 'diamond', 'spin'])('%s: authority checked again in debit transaction', async name => {
     const firestore = admin.firestore();
     const run = firestore.runTransaction.bind(firestore);
-    let calls = 0;
-    // Purchase/diamond first reserve idempotency; change authority only just
-    // before the actual debit callback, after all nontransactional guards.
-    jest.spyOn(firestore, 'runTransaction').mockImplementation(async (...args) => {
-      if (++calls === (name === 'spin' ? 1 : 2)) {
-        await db.collection('users').doc(uid).update({ customerTenantId: other });
-      }
-      return run(...args);
-    });
+    let changed = false;
+    // Target the authority read itself, independent of how the idempotency lock
+    // is acquired. The mutation is after prechecks and before the debit's read.
+    jest.spyOn(firestore, 'runTransaction').mockImplementation(callback => run(async transaction => {
+      const get = transaction.get.bind(transaction);
+      transaction.get = async (ref, ...args) => {
+        if (!changed && ref.path === `users/${uid}`) {
+          changed = true;
+          await db.collection('users').doc(uid).update({ customerTenantId: other });
+        }
+        return get(ref, ...args);
+      };
+      return callback(transaction);
+    }));
     await expect(operations[name]()).rejects.toMatchObject({ details: { code: 'MEMBRESIA_PENDIENTE' } });
+    expect(changed).toBe(true);
     await untouched();
   });
   test('internal purchase service cannot bypass authority', async () => {

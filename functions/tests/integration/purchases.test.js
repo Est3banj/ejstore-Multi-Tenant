@@ -374,6 +374,21 @@ describe('Purchases Integration Tests', () => {
   });
 
   describe('Duplicate Detection', () => {
+    async function assertFinancialState(count, initialStock = 2) {
+      const purchases = await db.collection('purchases').where('customerId', '==', customerId).get();
+      const ledger = await db.collection('balanceTransactions').where('customerId', '==', customerId).get();
+      const account = db.collection('services').doc(serviceId).collection('accounts').doc(accountId);
+      const sold = await account.collection('profiles').where('status', '==', 'sold').get();
+      expect(purchases.size).toBe(count);
+      expect(ledger.size).toBe(count);
+      expect(sold.size).toBe(count);
+      expect((await db.collection('customers').doc(customerId).get()).data().balance).toBe(50000 - 8000 * count);
+      expect((await account.get()).data().availableProfiles).toBe(initialStock - count);
+      expect(ledger.docs.map(doc => doc.id).sort()).toEqual(purchases.docs.map(doc => doc.id).sort());
+      for (const entry of ledger.docs) expect(entry.data()).toMatchObject({ amount: -8000, type: 'purchase', purchaseId: entry.id });
+      expect(new Set(sold.docs.map(doc => doc.data().purchaseId)).size).toBe(count);
+    }
+
     test('detects duplicate purchase attempts within transaction', async () => {
       const key = `dupe-test-${Date.now()}`;
       
@@ -386,6 +401,52 @@ describe('Purchases Integration Tests', () => {
       const purchaseIds = results.map(r => r.purchaseId);
       const uniqueIds = [...new Set(purchaseIds)];
       expect(uniqueIds.length).toBe(1);
+      expect(results.filter(result => result.idempotent)).toHaveLength(2);
+      await assertFinancialState(1);
+    });
+
+    test.each(Array.from({ length: 6 }, (_, sample) => sample))('same-key contention preserves one debit/ledger/allocation sample %i', async () => {
+      const key = `same-key-${Date.now()}`;
+      const results = await Promise.all(Array.from({ length: 3 }, () => processPurchase({
+        serviceId, tenantId, customerId, customerEmail: 'customer@test.com', idempotencyKey: key,
+      })));
+      expect(new Set(results.map(result => result.purchaseId)).size).toBe(1);
+      expect(results.filter(result => result.idempotent)).toHaveLength(2);
+      expect((await db.collection('idempotency').doc(`${tenantId}:${key}`).get()).data().status).toBe('done');
+      await assertFinancialState(1);
+    });
+
+    test.each([1, 2])('different keys with %i available profiles preserve balance and scarce stock', async stock => {
+      const account = db.collection('services').doc(serviceId).collection('accounts').doc(accountId);
+      if (stock === 1) {
+        const profiles = await account.collection('profiles').get();
+        await profiles.docs[0].ref.update({ status: 'unavailable' });
+        await account.update({ availableProfiles: 1 });
+      }
+      const results = await Promise.allSettled([0, 1].map(index => processPurchase({
+        serviceId, tenantId, customerId, customerEmail: 'customer@test.com', idempotencyKey: `different-${Date.now()}-${index}`,
+      })));
+      const success = results.filter(result => result.status === 'fulfilled');
+      expect(success).toHaveLength(stock);
+      expect(new Set(success.map(result => result.value.purchaseId)).size).toBe(stock);
+      for (const failure of results.filter(result => result.status === 'rejected')) expect(failure.reason.message).toBe('SERVICE_EXHAUSTED');
+      await assertFinancialState(stock, stock);
+    });
+
+    test('ledger failure rolls back balance, purchase and allocation', async () => {
+      const original = db.runTransaction.bind(db);
+      const spy = jest.spyOn(db, 'runTransaction').mockImplementation(callback => original(async transaction => {
+        const set = transaction.set.bind(transaction);
+        transaction.set = (ref, ...args) => {
+          if (ref.path.startsWith('balanceTransactions/')) throw new Error('injected ledger failure');
+          return set(ref, ...args);
+        };
+        return callback(transaction);
+      }));
+      try {
+        await expect(processPurchase({ serviceId, tenantId, customerId, customerEmail: 'customer@test.com' })).rejects.toThrow('injected ledger failure');
+      } finally { spy.mockRestore(); }
+      await assertFinancialState(0);
     });
 
     test('idempotent result includes idempotent flag', async () => {
@@ -717,6 +778,54 @@ describe('Purchases Integration Tests', () => {
       expect((await db.collection('purchases').where('resellerId', '==', resellerRef.id).get()).size).toBe(1);
       expect((await db.collection('purchases').where('resellerId', '==', resellerRef.id).get()).docs[0].data().tenantId)
         .toBe(tenantId);
+      expect((await db.collection('balanceTransactions').doc(result.purchaseId).get()).data())
+        .toMatchObject({ customerId: resellerRef.id, purchaseId: result.purchaseId, amount: -7200, type: 'bulk_purchase' });
+    });
+
+    test('bulk: same-key contention commits one debit, allocation and ledger', async () => {
+      const resellerRef = await seedReseller();
+      const idempotencyKey = `bulk-contention-${Date.now()}`;
+      const results = await Promise.all([0, 1, 2].map(() => processBulkPurchase({
+        serviceId, tenantId, resellerId: resellerRef.id, quantity: 1,
+        resellerCommissionPercent: 10, idempotencyKey,
+      })));
+      expect(new Set(results.map(result => result.purchaseId)).size).toBe(1);
+      expect(results.filter(result => result.idempotent)).toHaveLength(2);
+      expect((await resellerRef.get()).data().balance).toBe(92800);
+      const purchases = await db.collection('purchases').where('resellerId', '==', resellerRef.id).get();
+      const ledger = await db.collection('balanceTransactions').where('customerId', '==', resellerRef.id).get();
+      expect(purchases.size).toBe(1);
+      expect(ledger.size).toBe(1);
+      expect(ledger.docs[0].id).toBe(results[0].purchaseId);
+      expect(ledger.docs[0].data()).toMatchObject({ amount: -7200, type: 'bulk_purchase', purchaseId: results[0].purchaseId });
+      const account = db.collection('services').doc(serviceId).collection('accounts').doc(accountId);
+      const sold = await account.collection('profiles').where('status', '==', 'sold').get();
+      expect(sold.size).toBe(1);
+      expect(sold.docs[0].data().purchaseId).toBe(purchases.docs[0].data().profiles[0].assignmentId);
+      expect((await account.get()).data().availableProfiles).toBe(1);
+    });
+
+    test('bulk: ledger failure rolls back the entire two-profile purchase', async () => {
+      const resellerRef = await seedReseller();
+      const original = db.runTransaction.bind(db);
+      const spy = jest.spyOn(db, 'runTransaction').mockImplementation(callback => original(async transaction => {
+        const set = transaction.set.bind(transaction);
+        transaction.set = (ref, ...args) => {
+          if (ref.path.startsWith('balanceTransactions/')) throw new Error('injected bulk ledger failure');
+          return set(ref, ...args);
+        };
+        return callback(transaction);
+      }));
+      try {
+        await expect(processBulkPurchase({ serviceId, tenantId, resellerId: resellerRef.id, quantity: 2,
+          resellerCommissionPercent: 10 })).rejects.toThrow('injected bulk ledger failure');
+      } finally { spy.mockRestore(); }
+      expect((await resellerRef.get()).data().balance).toBe(100000);
+      expect((await db.collection('purchases').where('resellerId', '==', resellerRef.id).get()).size).toBe(0);
+      expect((await db.collection('balanceTransactions').where('customerId', '==', resellerRef.id).get()).size).toBe(0);
+      const account = db.collection('services').doc(serviceId).collection('accounts').doc(accountId);
+      expect((await account.get()).data().availableProfiles).toBe(2);
+      expect((await account.collection('profiles').where('status', '==', 'sold').get()).size).toBe(0);
     });
   });
 });

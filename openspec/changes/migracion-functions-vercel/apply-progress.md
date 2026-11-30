@@ -1,5 +1,118 @@
 # Apply Progress — migracion-functions-vercel
 
+## Revisión final del delta técnico — 2026-11-30
+
+**GO commit local pendiente autorización; release NO-GO.** HEAD966d00d e índice
+vacío comprobados al retomar; cambios parciales previos conservados.18 rutas del
+delta17 modify/1 add, no344. Lista/hashes en review.json technicalFollowup.exactDelta.
+
+Defecto directo reproducido: ambos JSON podían cambiar base y regenerar verde.
+Fix mínimo en checker: ancla al inventario committed966d00d para base, scope y
+tombstones, no al manifiesto mutable. Negativos de base coordinada, entrada forjada,
+formerly-unchanged y reintroducción incluso al regenerar. Fixture final PASS.
+Bulk test reforzado: ledger por purchaseId, contención mismas keys con débito y
+asignación únicos, rollback de dos perfiles si falla ledger. Sin cambio adicional
+del negocio. Tres suites reales loopback3/101 PASS, cero skips/todo. Node22.
+
+Tres diagnósticos VM adicionales documentan error postnegocio/expiración/claim
+fail-closed; con fixture checker4/4 PASS. Lint de tres fuentes nuevas PASS; npm ls
+peers PASS; imports condición browser34 y React ESM PASS, sin servicios/red.
+Lock audit limitado al cierre Firebase; scan18 rutas sin valores secretos, sólo
+paths absolutos históricos en docs.68 preservados y ocho locks byte-exactos.
+Baseline492/495 fuentes iguales: sólo checker/tests cambiaron antes de documentos;
+no se repite integral anterior ni se le atribuyen los bytes nuevos. Resumen completo
+de comandos, límites financieros/autoridad bulk y release en review.md/closure.
+
+Goal: cerrar revisión real y selección. Accomplished: fix checker, regresiones y
+dictamen acotado. Discoveries: base mutable no era ancla; cache postcommit no es
+identidad financiera, expired retained espera hasta timeout; bulk no revalida
+tenant/isActive transaccionalmente (ya en HEAD). Next: esperar autorización Git
+selectiva18; release/build separados. Relevant files: los18 de exactDelta. No Task
+ni Engram disponibles; este registro conserva continuidad sin inventar memoria.
+No stage/commit/push/build/deploy, remotos ni datos productivos.
+
+## Bloque postcommit — implementación y verificación local, 2026-11-30
+
+**Committed source:**966d00dbd15bb9694e6f17401d3a360c30636598 (padreb463d89).
+Las correcciones son working tree sin versionar. Sin Task/Engram invocables; skill
+sdd-apply inline, registry y planes leídos. Sin stage/commit/push/build/deploy ni
+remotos productivos. Los únicos commits de esta ejecución pertenecen a fixtures
+Git temporales solicitadas para probar el checker, no a este repo.
+
+Implementado: base fija + SHA bytes/diff + metadata y rechazo de scope desconocido;
+Firebase root^11.10.0/lock11.10.0 compatible con peers generados; claim idempotente
+create atómico (gRPC6 solamente), primer read sin sleep, espera máxima30s; ledger
+single/bulk atómico con saldo/stock/compra. Tests de contención mismas/distintas
+keys/stock1/2/rollback, fallos del store fail-closed y autoridad inyectada en lectura
+real. Se incluye idempotency en gate backend. No hashes frozen regenerados.
+
+Preparación local: `python3 TMP/opencode/technical-block-snapshot.py`, luego
+`python3 TMP/opencode/technical-block-install.py`:8/8 npm ci ignore-scripts exit0,
+locks intactos; no symlinks a dependencias del repo. Node22.23.5/npm10.8.2, Java24,
+JAR1.20.4. Root install anterior avisó ERESOLVE/ls exit1; corregido ci/ls exit0.
+Core CJS/React ESM import smoke PASS; React CJS falla por export upstream ESM-only.
+Hooks omitidos y demás límites documentados en delivery-closure.md.
+
+Baseline12 muestras50/50 PASS con casos1062–4562ms; lock2–3.5s vs negocio18–28ms.
+Fixture con1000ms de scheduling extra y deadline5000ms: antes4/4 timeout, después
+4/4 PASS2102–2982ms. No se afirma reconstruida la traza del fallo histórico ni se
+extrapola diagnóstico filtrado (con skips) a un gate. Source gate completo limpio
+posterior: exit0 en278.58s; backend18/506, API75, P080, raíz53/505, contratos221,
+reglas19/31/14, handlers29/runtime23/events5, histórico14+32, lint/typechecks y checker.
+Original checker falla en fixture sólo tras commit; corregido pasa pre/post y
+rechaza drift de contenido/hunks/metadata/tombstone/scope incluso committed.
+Backend intermedio504/506: inyección ordinal obsoleta en membershipConsumers;
+corregida con target users/uid y assert de haber inyectado. Unitarias13/149 PASS.
+
+Logs y comandos reproducibles en delivery-selection-review.md; no credenciales
+copiadas ni valores secretos persistidos. Se repite gate después del último refuerzo
+de metadata del checker; se añade aquí su resultado final y resumen de continuidad.
+
+### Resultado final y continuidad (sin herramientas Engram)
+
+Segunda pasada integral, después del refuerzo final de integridad:
+`python3 TMP/opencode/technical-block-gate.py` → **exit0,278.39s**; ejecuta
+`npm run validate:vercel` con Node22 sobre el snapshot limpio. Mismos selectores:
+lint global0/0/seleccionado40, typechecks raíz/backend, checker fixture1, boundary51,
+inventario554, histórico14+32, API75, backend18/506, P080, reglas19/31/14,
+handlers29, frontend contractual221, runtime23, events5, raíz53/505, workflow PASS.
+Caso original de duplicados y seis muestras mismas keys ~1.06s; distintas keys
+stock1:3319ms/stock2:3154ms; rollback57ms. Ningún timeout/assert se relajó.
+
+Log `technical-block-final-gate.log` SHA256:
+`75f6bad7f2c7de48541c8164e622482a0bdfde3d063094d9a3f3d7aaa96d358b`.
+Resumen installs `technical-block-install-results.json` SHA256:
+`e9b067f5bb642b934b23ef69794c08e9c1ed60ad2ffb998ea98e409287a5727f`.
+Prueba byte-exacta de495 archivos no excluidos y manifiesto entre repo/snapshot,
+ocho locks iguales a los instalados y node_modules independientes. Agregado de
+inputs del gate (JSON compact [path,SHA256] en orden del inventario, sin deletes):
+`c03c39b8ee942d7224cb34b03f2251deb9d90ea80379d063342c34ab989e3aee`.
+Sólo esta anotación documental/review/closure y sus hashes de inventario se agregan
+después de las suites; no se extiende el agregado anterior a esos bytes posteriores.
+`technical-block-source-proof.json` registra la comparación final y log asociado.
+68 rutas excluidas/events/cache/SELECTION coinciden byte-exacto con el snapshot
+de preservación de la entrega342 anterior. Diff --check exit0, índice vacío.
+
+- **Goal:** corregir checker postcommit, peers/instalación limpia y carrera compras.
+- **Instructions:** local, no Git mutante del repo/build/deploy/prod; preservar
+  exclusiones y events; validaciones con dependencias nuevas, no prestadas.
+- **Discoveries:** claim read/write transaccional domina latencia; ledger estaba
+  postcommit; Firebase10 viola peers; adapter React upstream es ESM-only. Primera
+  instrumentación falló al espiar el proxy lazy; se corrigió usando Firestore real.
+  La primera validación ampliada descubrió dos inyecciones ordinales obsoletas.
+- **Accomplished:** tres correcciones y regresiones, ocho installs limpias,
+  reproducción controlada antes/después, dos gates fuente completos verdes,
+  unitarias149, inventario base fija554/propuesta344, evidencia y preservación.
+- **Next Steps:** revisar18 rutas del delta autorizado (17 tracked +1 nueva),
+  decidir contrato React CJS sólo si se requiere ese consumo, autorización Git y
+  luego build separadas. Release sigue con E2E/preflight/artefactos/históricos.
+- **Relevant Files:** scripts/delivery-inventory{,.test}.mjs, validate-vercel.mjs;
+  package{,-lock}.json; functions/services/{idempotencyService,purchaseService}.js;
+  functions/tests/integration/{idempotency,purchases,membershipConsumers}.test.js;
+  tests/security-rules/run-backend.mjs; docs/delivery-{closure,selection,selection-review};
+  tasks/design/apply-progress de migracion-functions-vercel. Fuente committed966d00d
+  sigue separada del delta local; no se crea SHA de release.
+
 ## Cierre vigente de selección R6 — 2026-11-30
 
 Supersede los HOLD/NO-GO commit históricos de abajo; ver encabezados de

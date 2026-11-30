@@ -1,5 +1,21 @@
 # Tasks: Migración Functions → Vercel (migracion-functions-vercel)
 
+## Bloque técnico postcommit autorizado · 2026-11-30
+
+- [x] Fijar checker a base registrada, integridad/hunks y scope explícito; fixtures
+  Git pre/postcommit y negativos sin mutar Git del repo.
+- [x] Reproducir peer Firebase inválido; corregir root manifest/lock a11.10.0 y
+  ejecutar ocho instalaciones limpias ignore-scripts en snapshot independiente.
+- [x] Medir lock/negocio/polling, reproducir deadline con scheduling controlado;
+  claim create atómico, ledger con débito/stock, contención/escasez/rollback reales.
+- [x] Gate fuente completo con dependencias limpias, unitarias149 adicionales;
+  preservar exclusiones/events y registrar límites (closure/review/apply-progress).
+- [x] Revisar delta sobre966d00d:18 rutas17 modify/1 add; ancla committed para
+  base/scope/tombstones, negativos coordinados, bulk ledger/contención/rollback,
+  emuladores3/101, diagnósticos4/4, lint/imports/locks/preservación y selección hash.
+- [ ] Solicitar autorización explícita stage+commit sólo de esas18 rutas; build
+  separado. React CJS/artefactos/E2E/preflight/históricos no se certifican por fuente.
+
 ## Seguimiento local — cierre de revisión de selección · 2026-11-30
 
 - [x] R1: rastrear lectores, cerrar accounts/profiles reads activos sin promover

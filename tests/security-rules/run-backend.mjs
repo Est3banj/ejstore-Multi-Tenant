@@ -37,7 +37,7 @@ const balanceOnly = process.argv.includes('--balance');
 const mailAuthOnly = process.argv.includes('--mail-auth');
 assert.ok([balanceOnly, rechargeOnly, mailAuthOnly].filter(Boolean).length <= 1, 'Backend selectors are mutually exclusive');
 if (process.argv.slice(2).some(arg => !['--recharges', '--balance', '--mail-auth'].includes(arg))) throw new Error('Unknown backend suite selector');
-const suites = mailAuthOnly ? 'auth|imap' : balanceOnly ? 'resellerBalance|customerBalance|admin' : rechargeOnly ? 'rechargeApi|recharges|notificationTriggers' : 'resellerBalance|customerBalance|admin|rechargeApi|membershipConsumers|customerMembership|notificationTriggers|adminUpdateTicket|recharges|tickets|purchases|diamondOrders|roulette|otp|otpSlice|rateLimit';
+const suites = mailAuthOnly ? 'auth|imap' : balanceOnly ? 'resellerBalance|customerBalance|admin' : rechargeOnly ? 'rechargeApi|recharges|notificationTriggers' : 'resellerBalance|customerBalance|admin|rechargeApi|membershipConsumers|customerMembership|notificationTriggers|adminUpdateTicket|recharges|tickets|purchases|idempotency|diamondOrders|roulette|otp|otpSlice|rateLimit';
 const reportPath = join(scratch, 'jest-results.json');
 const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
 const pattern = `(${suites})\\.test\\.js$`;

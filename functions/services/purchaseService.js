@@ -136,6 +136,17 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
         tenantId,
         createdAt: now,
       });
+      // The debit, allocation and ledger must commit together, even if later
+      // link/notification delivery fails. The purchase id is the ledger identity.
+      transaction.set(db.collection('balanceTransactions').doc(purchaseRef.id), {
+        customerId,
+        amount: -price,
+        type: 'purchase',
+        serviceId,
+        serviceName: serviceData.name,
+        purchaseId: purchaseRef.id,
+        createdAt: now,
+      });
 
       return {
         purchaseId: purchaseRef.id,
@@ -169,16 +180,6 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
     if (linkTokens.length > 0) {
       await db.collection('purchases').doc(result.purchaseId).update({ linkTokens });
     }
-
-    await db.collection('balanceTransactions').doc(result.purchaseId).set({
-      customerId,
-      amount: -result.price,
-      type: 'purchase',
-      serviceId,
-      serviceName: result.serviceName,
-      purchaseId: result.purchaseId,
-      createdAt: new Date().toISOString(),
-    });
 
     const ticketCode = buildTicketCode(result.purchaseId, 0);
     await sendPurchaseNotifications({
@@ -431,6 +432,16 @@ async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEm
         customerName: customerName || null,
         createdAt: now,
       });
+      transaction.set(db.collection('balanceTransactions').doc(purchaseRef.id), {
+        customerId: resellerId,
+        amount: -totalPrice,
+        type: 'bulk_purchase',
+        description: 'Compra al por mayor',
+        serviceId,
+        serviceName: serviceData.name,
+        purchaseId: purchaseRef.id,
+        createdAt: new Date().toISOString(),
+      });
 
       return {
         purchaseId: purchaseRef.id,
@@ -457,17 +468,6 @@ async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEm
     if (linkTokens.length > 0) {
       await db.collection('purchases').doc(result.purchaseId).update({ linkTokens });
     }
-
-    await db.collection('balanceTransactions').doc(result.purchaseId).set({
-      customerId: resellerId,
-      amount: -result.totalPrice,
-      type: 'bulk_purchase',
-      description: 'Compra al por mayor',
-      serviceId,
-      serviceName: result.serviceName,
-      purchaseId: result.purchaseId,
-      createdAt: new Date().toISOString(),
-    });
 
     const ticketCode = buildTicketCode(result.purchaseId, 0);
     await sendPurchaseNotifications({

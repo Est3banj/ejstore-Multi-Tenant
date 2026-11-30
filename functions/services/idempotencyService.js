@@ -16,20 +16,24 @@ function idempotencyDoc(idempotencyKey, tenantId) {
 
 async function checkAndSetIdempotencyKey(idempotencyKey, tenantId) {
   const docRef = idempotencyDoc(idempotencyKey, tenantId);
-  return db.runTransaction(async (transaction) => {
-    const snap = await transaction.get(docRef);
-    if (snap.exists) {
-      return false;
-    }
-    const now = admin.firestore.Timestamp.now();
-    transaction.set(docRef, {
+  // SETNX needs only an exists:false precondition, not a read lock followed by
+  // a write-lock upgrade. Concurrent emulator transactions stalled ~2s and then
+  // backed off before discovering a winner. create is atomic across processes.
+  const now = admin.firestore.Timestamp.now();
+  try {
+    await docRef.create({
       status: 'processing',
       result: null,
       createdAt: now,
       expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + IDEMPOTENCY_TTL_MS),
     });
     return true;
-  });
+  } catch (error) {
+    // Only the documented gRPC ALREADY_EXISTS outcome means another owner won.
+    // Network/ambiguous failures must stay fail-closed; never run the operation.
+    if (error.code === 6) return false;
+    throw error;
+  }
 }
 
 async function getIdempotencyResult(idempotencyKey, tenantId) {
@@ -90,19 +94,20 @@ async function withIdempotency(idempotencyKey, tenantId, operation) {
     return { ...existingResult, idempotent: true };
   }
 
-  // Try to acquire the lock (SETNX: transactional create)
+  // Try to acquire the lock (SETNX: atomic create precondition)
   const acquired = await checkAndSetIdempotencyKey(idempotencyKey, tenantId);
   if (!acquired) {
     // Another request is processing - wait and check for result
     log.warn({ idempotencyKey, tenantId }, 'Idempotency key already being processed, waiting...');
 
-    // Wait up to 30 seconds for the other request to complete
-    for (let i = 0; i < 30; i++) {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+    // A losing claim may complete after the winner stored its result. Read before
+    // sleeping to avoid an unconditional extra second on an already-done request.
+    for (let i = 0; i <= 30; i++) {
       const result = await getIdempotencyResult(idempotencyKey, tenantId);
       if (result) {
         return { ...result, idempotent: true };
       }
+      if (i < 30) await new Promise(resolve => setTimeout(resolve, 1000));
     }
 
     throw new Error('IDEMPOTENCY_TIMEOUT: Concurrent request timed out');

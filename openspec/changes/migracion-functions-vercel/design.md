@@ -18,6 +18,41 @@ Todo requisito de las 9 specs es satisfiable con las decisiones D1–D16 de abaj
 
 ## 2. Architecture Decisions
 
+### Postcommit local follow-up — inventory, peers and purchase contention
+
+Final review hardening: pin the already-committed inventory at966d00d as the
+authority for base, previous scope and tombstones. Comparing two editable JSON
+bases alone did not prevent coordinated rebasing; trusting saved.entries allowed
+forged scope promotion. Explicit additionalReviewedPaths still requires human
+review; this checker is not a cryptographic approval mechanism. Regeneration must
+also reject reintroduced committed tombstones. Preserve the original b463d89 base.
+
+Financial boundary remains deliberate: cache result is postbusiness, not a durable
+financial request identity. Expired retained docs wait/time out until deletion;
+deleted keys may execute again. Tenant:key is not actor/payload-bound. Bulk fresh
+transaction reads balance but does not revalidate tenant/active prechecks; no new
+claim of concurrent bulk revocation safety. These are pre-existing contracts and
+need a separately scoped design decision rather than an unreviewed redesign here.
+
+Keep inventory relative to its recorded reviewed base across commits; preserve
+origins/tombstones and manifest-without-selfhash convention. Hash bytes and pinned
+binary diffs for base-existing candidates; compare all metadata. Unknown paths and
+changes to formerly unchanged paths need an explicit reviewed extension. Excluded
+path history is retained without requiring private diagnostics in a clean snapshot.
+
+Retain generated Data Connect SDK and its declared peers. Root Firebase11.10.0
+satisfies SDK11/12 and adapter2.1.1, unlike root10.14.1. Validate eight clean ci
+installs with scripts disabled, never borrow node_modules or compile native hooks.
+SDK core CJS/React ESM are loadable; upstream adapter has no CJS React export.
+
+Replace generic SETNX read-then-write transaction with atomic document create
+exists:false. Only numeric gRPC6 is a lost claim; ambiguous failures stay closed.
+Read done result before first sleep, retain maximum30s wait. Purchase/bulk ledger
+now commits with balance/purchase/stock. No retry of business/postcommit delivery,
+new outbox or persistent exactly-once claim: generic result cache remains24h and
+postbusiness. Trace measured lock2–3.5s vs debit18–28ms; controlled1000ms scheduling
+reproduced5s deadline failure before, not after. Keep the test deadline/assertions.
+
 ### Local follow-up L44–L48 — emulator contention and global lint (2026-11-30)
 
 Reproduced emulator1.20.4 read invalidation: numeric gRPC3 with exact details

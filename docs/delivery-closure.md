@@ -1,5 +1,101 @@
 # Cierre de entrega local — 2026-11-30
 
+## Revisión final del delta técnico — GO commit local, pendiente autorización
+
+Revisión contra `966d00dbd15bb9694e6f17401d3a360c30636598`: **18 rutas exactas,
+17 modify + 1 add**, ninguna eliminación. Selección y SHA256 versionables en
+`delivery-selection-review.json` → `technicalFollowup.exactDelta`. El inventario
+de base original sigue proponiendo344; NO es la lista del próximo commit.
+
+La revisión encontró y corrigió una brecha reproducida del checker: dos JSON
+editables podían acordar una base nueva y regenerar verde. Ahora base, alcance
+previo y tombstones se anclan al inventario committed966d00d. Una entrada forjada
+en el manifiesto no amplía scope; una ampliación exige additionalReviewedPaths
+explícito. El checker es integridad local, no firma de aprobación humana: cambiar
+su código o el documento de revisión sigue requiriendo revisión selectiva.
+
+Verificación adicional Node22: fixture del checker y tres diagnósticos aislados
+de idempotencia4/4; emuladores compras/idempotencia/membresía3 suites101/101, cero
+skips/todo, incluyendo ledger bulk, contención y rollback de dos perfiles; lint
+de las tres fuentes modificadas en esta revisión PASS; exports SDK bajo condición
+browser34 y React ESM PASS, sin inicializar servicios. Gate integral anterior y
+ocho locks comprobados; sólo checker/tests y evidencia cambian desde ese snapshot,
+sin repetir todo el gate. Detalles y límites en el encabezado de review.md.
+
+Límites preexistentes verificados: cache postnegocio puede perder el resultado y
+permitir otro débito; documento vencido retenido produce timeout hasta30 sleeps
+de1s (más I/O), borrado permite reutilizar clave. No hay identidad permanente ni
+binding actor/payload. Bulk conserva prechecks de tenant/activo del reseller y
+tenant del servicio fuera de la transacción; su lectura transaccional del reseller
+revalida saldo, no esos campos. No se certifica revocación bulk concurrente.
+Son riesgos de diseño ya presentes en HEAD, separados del traslado atómico del
+ledger. Fuente local GO bajo ese alcance; release sigue NO-GO por los bloqueos
+de artefactos/procedencia, E2E dominio, preflight y reconciliación histórica.
+Índice vacío;68 rutas preservadas comprobadas; sin stage/commit/push/build/deploy.
+
+## Bloque técnico postcommit — fuente local, 2026-11-30
+
+Fuente committed de partida: `966d00dbd15bb9694e6f17401d3a360c30636598`,
+padre `b463d89a5c5f4be8d268f1e3d4ae7805282fbf13`. Las correcciones siguientes
+son **modificaciones locales sin versionar**, no evidencia de que ese SHA ya las
+contenga. Supersede las limitaciones de checker/instalación/carrera de R6; preserva
+la selección original y toda la historia de abajo. Índice vacío, events intacto.
+
+- **Checker:** reproduce fallo postcommit `.env.example`; ahora usa la base
+  inmutable registrada y contrastada con review.json, no HEAD. Conserva origin,
+  dispositions y tombstones relativos a esa base. Verifica SHA256 de bytes y de
+  diff binario/hunks para rutas existentes en base, además del manifiesto completo.
+  Mantiene la convención original: el manifiesto se lista SIN selfhash. No genera
+  una nueva base ni re-hashea candidatos históricos de release. Altas desconocidas
+  y cambios de rutas antes sin cambios requieren disposición explícita; regenerar
+  no los incorpora automáticamente. Las exclusiones pueden faltar en un snapshot
+  limpio: se preserva su evidencia de rutas, sin leer ni copiar sus contenidos.
+- **Instalación limpia:** ocho `npm ci --ignore-scripts --no-audit --no-fund`
+  exit0 bajo Node22.23.5 en snapshot independiente, locks SHA256 intactos. Sin
+  node_modules prestados/symlinks externos; sólo el link file del SDK dentro del
+  snapshot. Peer incompatible reproducido con Firebase10.14.1 (`npm ls` exit1),
+  corregido con rango `^11.10.0`, lock11.10.0: satisface SDK11/12 y adapter2.1.1.
+  No se amplía peer generado ni se usa force/legacy-peer-deps. Cambios del lock
+  limitados a Firebase y su cierre/deduplicación transitiva, sin update masivo.
+- **Compras:** read-lock→write-lock del claim transaccional demoró2–3.5s, frente a
+  débito18–28ms, más polling1s. `DocumentReference.create` usa la precondición atómica
+  exists:false: sólo gRPC6 significa claim perdido; errores ambiguos propagan sin
+  operación. Lee resultado antes del primer sleep, conserva espera máxima30s.
+  Saldo/inventario/compra/ledger se escriben en la misma transacción (single/bulk),
+  no después de crear links. Pruebas de claves iguales/distintas, stock1/2 y error
+  de ledger comprueban cantidades, IDs, saldo exacto y rollback. No se sube timeout.
+
+**Reproducción acotada:**12 muestras naturales anteriores pasaron (1062–4562ms);
+no se atribuye retrospectivamente el fallo histórico exacto sin su traza. Con
+1000ms de scheduling controlado en fixture, mismo deadline5000ms: antes4/4 timeout,
+después4/4 PASS (2102–2982ms). Es diagnóstico filtrado, NO un gate sin skips.
+El gate completo ejecuta todos sus selectores sin skips y valida con dependencias
+recién instaladas. Comandos, logs, resultados finales y límites: encabezado de
+`delivery-selection-review.md` y apply-progress del bloque postcommit.
+Pasada final efectiva **exit0,278.39s**: backend506/API75/P080/raíz505, lint global
+y typechecks, reglas/contratos/histórico/checkers PASS. Unitarias adicionales149.
+495 fuentes + manifiesto iguales al snapshot;68 exclusiones/events/cache/históricos
+coinciden con los hashes preservados de entrega342. Después sólo se actualiza esta
+evidencia documental y el inventario. **Correcciones locales verificadas; release
+NO-GO separado.**
+
+**Límites conservados:** hooks de instalación no ejecutados: esbuild (selección de
+binario, funciona con optional precompilado en estos tests), protobufjs (aviso de
+versiones), Firebase util (autoconfig ambiental), fsevents/re2 nativos. Ninguna
+compilación nativa fue necesaria para este gate; no se certifica su uso futuro ni
+Linux/Java21. SDK core CJS y React ESM cargan sin red; React CJS falla porque el
+adapter upstream sólo exporta import/types. No hay consumidor SPA de ese SDK fuera
+de los generados; no se cambia la API generada para ocultarlo. Persisten avisos
+deprecated de npm y testTimeout ignorado de Jest, sin silenciamiento. La cache
+genérica de idempotencia sigue24h y su resultado se guarda postbusiness: no ofrece
+exactly-once permanente ante errores postcommit/expiración. No se agrega outbox.
+
+**Fuente != release:** no build, artefactos, E2E remoto ni publicación. Siguiente
+paso finito: revisar el delta local exacto sobre966d00d y su evidencia, decidir el
+contrato React CJS si se pretende consumirlo y solicitar autorización Git/build
+por separado, con procedencia y variables públicas verificadas. Los bloqueos de
+release/E2E/preflight/históricos descritos abajo siguen vigentes.
+
 ## Estado vigente R6 — selección cerrada, pendiente autorización Git
 
 Supersede HOLD Cypress/paquetes en los registros anteriores. Cypress34 excluido y
