@@ -2,8 +2,11 @@
 // These tests require the Firebase Emulator to be running
 
 const admin = require('firebase-admin');
+jest.mock('../../services/notificationService', () => ({ sendPurchaseNotifications: jest.fn(async () => {}) }));
 const { processPurchase, processBulkPurchase } = require('../../services/purchaseService');
-const { processPurchase: processPurchaseHandler, processBulkPurchase: processBulkPurchaseHandler } = require('../../purchases');
+const handlers = require('../../purchases');
+const processPurchaseHandler = (data, context) => handlers.processPurchase({ idempotencyKey: `fin2_${require('node:crypto').randomUUID()}`, ...data }, context);
+const processBulkPurchaseHandler = (data, context) => handlers.processBulkPurchase({ idempotencyKey: `fin2_${require('node:crypto').randomUUID()}`, ...data }, context);
 
 describe('Purchases Integration Tests', () => {
   let db;
@@ -241,7 +244,7 @@ describe('Purchases Integration Tests', () => {
     let idempotencyKey;
 
     beforeEach(() => {
-      idempotencyKey = `idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      idempotencyKey = `fin2_idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     });
 
     test('returns same result for duplicate idempotency key', async () => {
@@ -277,7 +280,7 @@ describe('Purchases Integration Tests', () => {
         idempotencyKey,
       });
 
-      const newKey = `idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const newKey = `fin2_idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const result2 = await processPurchase({
         serviceId,
         tenantId,
@@ -317,6 +320,300 @@ describe('Purchases Integration Tests', () => {
         customerEmail: 'customer@test.com',
         idempotencyKey: 'short',
       })).rejects.toThrow('IDEMPOTENCY_INVALID');
+    });
+  });
+
+  describe('Durable financial identity', () => {
+    const key = () => `fin2_${require('node:crypto').randomUUID()}`;
+    const receipts = actor => db.collection('financialReceipts').where('actorId', '==', actor).get();
+    const buy = overrides => processPurchase({ serviceId, tenantId, customerId, ...overrides });
+    test('real HTTP/Bearer requires stable key and maps payload conflict to exact 409', async () => {
+      const user = await admin.auth().createUser({ uid: customerId, email: `${customerId}@example.test`, password: 'synthetic-password123', emailVerified: true });
+      const login = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=any`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: user.email, password: 'synthetic-password123', returnSecureToken: true }),
+      });
+      const { idToken } = await login.json();
+      expect(idToken).toBeTruthy();
+      const server = require('node:http').createServer(require('../../../api/src/app').createApp());
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      const call = async data => {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}/api/processPurchase`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` }, body: JSON.stringify({ data }),
+        });
+        return { status: response.status, body: await response.json() };
+      };
+      try {
+        expect((await call({ serviceId, tenantId })).status).toBe(400);
+        const payload = { serviceId, tenantId, idempotencyKey: key() };
+        const first = await call(payload);
+        expect(first.status).toBe(200);
+        expect((await call(payload)).body.result.purchaseId).toBe(first.body.result.purchaseId);
+        const conflict = await call({ ...payload, serviceId: 'other-service' });
+        expect(conflict).toMatchObject({ status: 409, body: { error: { code: 'already-exists', details: { code: 'IDEMPOTENCY_CONFLICT' } } } });
+        expect(JSON.stringify(conflict)).not.toContain('password123');
+        await state();
+      } finally { await new Promise(resolve => server.close(resolve)); await admin.auth().deleteUser(user.uid); }
+    });
+    async function state(actor = customerId, count = 1, balance = 42000, stock = 1) {
+      const wallet = await db.collection(actor === customerId ? 'customers' : 'resellers').doc(actor).get();
+      expect(wallet.data().balance).toBe(balance);
+      const purchases = await db.collection('purchases').where('customerId', '==', actor).get();
+      const ledger = await db.collection('balanceTransactions').where('customerId', '==', actor).get();
+      expect(purchases.size).toBe(count);
+      expect(ledger.docs.map(d => d.id).sort()).toEqual(purchases.docs.map(d => d.id).sort());
+      expect((await receipts(actor)).size).toBe(count);
+      const account = db.collection('services').doc(serviceId).collection('accounts').doc(accountId);
+      expect((await account.get()).data().availableProfiles).toBe(stock);
+      expect((await account.collection('profiles').where('status', '==', 'sold').get()).size).toBe(2 - stock);
+    }
+    test('cache expiry/deletion and catalog price changes cannot change committed result or debit', async () => {
+      const idempotencyKey = key();
+      const first = await buy({ idempotencyKey });
+      const cache = db.collection('idempotency').doc(`${tenantId}:${idempotencyKey}`);
+      await cache.set({ status: 'done', result: { credential: 'NEVER_REPLAY' }, expiresAt: admin.firestore.Timestamp.fromMillis(1) });
+      await db.collection('services').doc(serviceId).update({ price: 999999, promotionalPrice: 999999 });
+      for (const remove of [false, true]) {
+        if (remove) await cache.delete();
+        const replay = await buy({ idempotencyKey });
+        expect(replay).toMatchObject({ purchaseId: first.purchaseId, price: 8000, newBalance: 42000, credential: first.credential, idempotent: true });
+      }
+      const receipt = (await receipts(customerId)).docs[0].data();
+      expect(receipt.expiresAt).toBeUndefined();
+      expect(JSON.stringify(receipt)).not.toMatch(/password123|1234|5678|account@test/);
+      await state();
+    });
+    test.each(['service', 'actor', 'operation'])('same key different %s rejects exact conflict without disclosure/debit', async kind => {
+      const idempotencyKey = key();
+      await buy({ idempotencyKey });
+      let retry;
+      if (kind === 'service') retry = buy({ idempotencyKey, serviceId: 'different-service' });
+      if (kind === 'actor') {
+        const other = db.collection('customers').doc();
+        await other.set({ tenantId, balance: 50000 });
+        await db.collection('users').doc(other.id).set({ customerTenantId: tenantId });
+        retry = buy({ idempotencyKey, customerId: other.id });
+      }
+      if (kind === 'operation') {
+        await db.collection('resellers').doc(customerId).set({ tenantId, balance: 100000, isActive: true });
+        retry = processBulkPurchase({ serviceId, tenantId, resellerId: customerId, quantity: 1, idempotencyKey });
+      }
+      await expect(retry).rejects.toMatchObject({ code: 'already-exists', details: { code: 'IDEMPOTENCY_CONFLICT' } });
+      await state();
+    });
+    test.each(['cache-present', 'cache-expired', 'cache-absent'])('old unbound key %s fails closed without adopting history', async mode => {
+      const idempotencyKey = 'old-request-key-123456';
+      if (mode !== 'cache-absent') await db.collection('idempotency').doc(`${tenantId}:${idempotencyKey}`).set({
+        status: 'done', result: { purchaseId: 'unproven', credential: 'PRIVATE' }, expiresAt: admin.firestore.Timestamp.fromMillis(mode === 'cache-expired' ? 1 : Date.now() + 100000),
+      });
+      await expect(buy({ idempotencyKey })).rejects.toMatchObject({ details: { code: 'IDEMPOTENCY_LEGACY_UNVERIFIABLE' } });
+      await state(customerId, 0, 50000, 2);
+    });
+    test('reserved key with legacy cache is also unverifiable', async () => {
+      const idempotencyKey = key();
+      await db.collection('idempotency').doc(`${tenantId}:${idempotencyKey}`).set({ status: 'processing' });
+      await expect(buy({ idempotencyKey })).rejects.toMatchObject({ details: { code: 'IDEMPOTENCY_LEGACY_UNVERIFIABLE' } });
+      await state(customerId, 0, 50000, 2);
+    });
+    test('expired orphan transport lease recovers; later retries replay only', async () => {
+      const idempotencyKey = key();
+      const binding = require('node:crypto').createHash('sha256').update(JSON.stringify([2, customerId, tenantId, 'purchase', [serviceId, customerId, 1]])).digest('hex');
+      await db.collection('idempotency').doc(`${tenantId}:${idempotencyKey}`).create({
+        transportVersion: 2, binding, owner: 'crashed-owner', status: 'processing', expiresAt: admin.firestore.Timestamp.fromMillis(1),
+      });
+      const first = await buy({ idempotencyKey });
+      expect((await buy({ idempotencyKey })).purchaseId).toBe(first.purchaseId);
+      await state();
+    });
+    test('transport cleanup failure after commit cannot fail success or release financial identity', async () => {
+      const idempotencyKey = key();
+      const original = db.runTransaction.bind(db);
+      const spy = jest.spyOn(db, 'runTransaction').mockImplementation(callback => original(async tx => {
+        tx.delete = () => { throw new Error('cleanup fault'); };
+        return callback(tx);
+      }));
+      let first;
+      try { first = await buy({ idempotencyKey }); } finally { spy.mockRestore(); }
+      expect(first.newBalance).toBe(42000);
+      expect((await db.collection('idempotency').doc(`${tenantId}:${idempotencyKey}`).get()).exists).toBe(true);
+      expect((await buy({ idempotencyKey })).purchaseId).toBe(first.purchaseId);
+      await state();
+    });
+    test('paused owner after lease takeover cannot delete newer claim or debit twice', async () => {
+      const idempotencyKey = key();
+      const claim = db.collection('idempotency').doc(`${tenantId}:${idempotencyKey}`);
+      const run = db.runTransaction.bind(db);
+      const barrier = () => {
+        let enter, release;
+        return { entered: new Promise(resolve => { enter = resolve; }),
+          wait: new Promise(resolve => { release = resolve; }),
+          enter: () => enter(), release: () => release() };
+      };
+      const old = barrier(), fresh = barrier();
+      let transactions = 0;
+      const spy = jest.spyOn(db, 'runTransaction').mockImplementation(async callback => {
+        transactions++;
+        // First business transaction pauses before acquiring Firestore locks.
+        // Second call takes over the expired claim, then pauses its business tx.
+        const pause = transactions === 1 ? old : transactions === 3 ? fresh : null;
+        if (pause) { pause.enter(); await pause.wait; }
+        return run(callback);
+      });
+      let first, second;
+      try {
+        first = buy({ idempotencyKey });
+        await old.entered;
+        const originalOwner = (await claim.get()).data().owner;
+        await claim.update({ expiresAt: admin.firestore.Timestamp.fromMillis(1) });
+        second = buy({ idempotencyKey });
+        await fresh.entered;
+        const newOwner = (await claim.get()).data().owner;
+        expect(newOwner).not.toBe(originalOwner);
+        old.release();
+        const committed = await first;
+        expect((await claim.get()).data().owner).toBe(newOwner);
+        fresh.release();
+        expect(await second).toMatchObject({ purchaseId: committed.purchaseId, idempotent: true, newBalance: 42000 });
+        expect((await claim.get()).exists).toBe(false);
+        await state();
+      } finally {
+        old.release(); fresh.release();
+        await Promise.allSettled([first, second].filter(Boolean));
+        spy.mockRestore();
+      }
+    });
+    test.each(['links', 'notification', 'commit-response'])('postcommit %s failure replays committed finances without repeating delivery', async fault => {
+      const idempotencyKey = key();
+      let spy;
+      if (fault === 'links') {
+        const proto = Object.getPrototypeOf(db.collection('public_links').doc('test'));
+        const original = proto.create;
+        spy = jest.spyOn(proto, 'create').mockImplementation(function (...args) {
+          if (this.path.startsWith('public_links/')) throw new Error('postcommit fault');
+          return original.apply(this, args);
+        });
+      } else if (fault === 'notification') {
+        require('../../services/notificationService').sendPurchaseNotifications.mockRejectedValueOnce(new Error('postcommit fault'));
+      } else {
+        const original = db.runTransaction.bind(db);
+        spy = jest.spyOn(db, 'runTransaction').mockImplementationOnce(async callback => { await original(callback); throw new Error('postcommit fault'); });
+      }
+      try { await expect(buy({ idempotencyKey })).rejects.toThrow('postcommit fault'); }
+      finally { spy?.mockRestore(); }
+      await state();
+      const replay = await buy({ idempotencyKey });
+      expect(replay).toMatchObject({ newBalance: 42000, idempotent: true });
+      await state();
+    });
+    test('receipt write fault rolls back everything; retry same key safely succeeds', async () => {
+      const idempotencyKey = key();
+      const original = db.runTransaction.bind(db);
+      const spy = jest.spyOn(db, 'runTransaction').mockImplementation(callback => original(async tx => {
+        const create = tx.create.bind(tx);
+        tx.create = (ref, data) => { if (ref.path.startsWith('financialReceipts/')) throw new Error('receipt fault'); return create(ref, data); };
+        return callback(tx);
+      }));
+      try { await expect(buy({ idempotencyKey })).rejects.toThrow('receipt fault'); }
+      finally { spy.mockRestore(); }
+      await state(customerId, 0, 50000, 2);
+      await buy({ idempotencyKey });
+      await state();
+    });
+    test.each(['owner', 'tenant'])('reassigned profile %s refuses replay credentials, no second debit', async field => {
+      const idempotencyKey = key();
+      const first = await buy({ idempotencyKey });
+      await db.collection('services').doc(serviceId).collection('accounts').doc(accountId).collection('profiles').doc(first.profileId).update(field === 'owner' ? { soldTo: 'other-owner' } : { tenantId: 'foreign' });
+      await expect(buy({ idempotencyKey })).rejects.toThrow('PERMISSION_DENIED');
+      await state();
+    });
+    test('membership changing to another valid tenant during replay refuses credentials without new finances', async () => {
+      const idempotencyKey = key();
+      await buy({ idempotencyKey });
+      const original = db.runTransaction.bind(db);
+      let injected = false;
+      const spy = jest.spyOn(db, 'runTransaction').mockImplementation(async callback => {
+        injected = true;
+        const batch = db.batch();
+        batch.update(db.collection('users').doc(customerId), { customerTenantId: 'new-tenant' });
+        batch.update(db.collection('customers').doc(customerId), { tenantId: 'new-tenant' });
+        await batch.commit();
+        return original(callback);
+      });
+      try { await expect(buy({ idempotencyKey })).rejects.toThrow('PERMISSION_DENIED'); }
+      finally { spy.mockRestore(); }
+      expect(injected).toBe(true);
+      await state();
+    });
+    test.each(['tenant', 'active', 'service-tenant', 'service-active', 'registry'])('bulk %s revocation after precheck is rejected atomically', async field => {
+      const reseller = db.collection('resellers').doc();
+      await reseller.set({ tenantId, balance: 100000, isActive: true, commissionPercent: 10 });
+      await db.collection('users').doc(reseller.id).set({ role: 'reseller', tenantId });
+      const original = db.runTransaction.bind(db);
+      let injected = false;
+      const spy = jest.spyOn(db, 'runTransaction').mockImplementation(async callback => {
+        injected = true;
+        if (field === 'tenant') await reseller.update({ tenantId: 'foreign' });
+        if (field === 'active') await reseller.update({ isActive: false });
+        if (field === 'service-tenant') await db.collection('services').doc(serviceId).update({ tenantId: 'foreign' });
+        if (field === 'service-active') await db.collection('services').doc(serviceId).update({ active: false });
+        if (field === 'registry') await db.collection('users').doc(reseller.id).update({ role: 'client' });
+        return original(callback);
+      });
+      try { await expect(processBulkPurchase({ serviceId, tenantId, resellerId: reseller.id, quantity: 2, idempotencyKey: key() })).rejects.toThrow(
+        field === 'active' ? 'RESELLER_INACTIVE' : field === 'service-active' ? 'SERVICE_INACTIVE' : 'PERMISSION_DENIED'); }
+      finally { spy.mockRestore(); }
+      expect(injected).toBe(true);
+      await state(reseller.id, 0, 100000, 2);
+    });
+    test('bulk exact replay after postcommit failure, quantity/beneficiary changes conflict', async () => {
+      const reseller = db.collection('resellers').doc();
+      await reseller.set({ tenantId, balance: 100000, isActive: true, commissionPercent: 10 });
+      const payload = { serviceId, tenantId, resellerId: reseller.id, quantity: 2, customerName: 'Beneficiary', idempotencyKey: key() };
+      require('../../services/notificationService').sendPurchaseNotifications.mockRejectedValueOnce(new Error('bulk notification fault'));
+      await expect(processBulkPurchase(payload)).rejects.toThrow('bulk notification fault');
+      const replay = await processBulkPurchase(payload);
+      expect(replay).toMatchObject({ newBalance: 85600, totalPrice: 14400, quantity: 2, idempotent: true });
+      expect(replay.profiles).toHaveLength(2);
+      for (const overrides of [{ quantity: 1 }, { customerName: 'Other' }]) {
+        await expect(processBulkPurchase({ ...payload, ...overrides })).rejects.toMatchObject({ details: { code: 'IDEMPOTENCY_CONFLICT' } });
+      }
+      await state(reseller.id, 1, 85600, 0);
+    });
+    test('existing 100 percent reseller commission preserves zero wholesale debit and durable replay', async () => {
+      const reseller = db.collection('resellers').doc();
+      await reseller.set({ tenantId, balance: 100000, isActive: true, commissionPercent: 100 });
+      const payload = { serviceId, tenantId, resellerId: reseller.id, quantity: 2, idempotencyKey: key() };
+      const first = await processBulkPurchase(payload);
+      expect(first).toMatchObject({ wholesalePrice: 0, totalPrice: 0, newBalance: 100000 });
+      expect((await processBulkPurchase(payload)).purchaseId).toBe(first.purchaseId);
+      expect((await db.collection('balanceTransactions').doc(first.purchaseId).get()).data().amount === 0).toBe(true);
+      await state(reseller.id, 1, 100000, 0);
+    });
+    test.each(['balance', 'stock', 'receipt', 'account-tenant', 'profile-tenant', 'parent-active', 'parent-status'])('bulk %s fault leaves no partial purchase or durable receipt', async fault => {
+      const reseller = db.collection('resellers').doc();
+      await reseller.set({ tenantId, balance: fault === 'balance' ? NaN : 100000, isActive: true, commissionPercent: 10 });
+      const account = db.collection('services').doc(serviceId).collection('accounts').doc(accountId);
+      if (fault === 'stock') await account.update({ availableProfiles: 1 });
+      if (fault === 'account-tenant') await account.update({ tenantId: 'foreign' });
+      if (fault === 'parent-active') await account.update({ active: false });
+      if (fault === 'parent-status') await account.update({ status: 'suspended' });
+      if (fault === 'profile-tenant') for (const profile of (await account.collection('profiles').get()).docs) await profile.ref.update({ tenantId: 'foreign' });
+      let spy;
+      if (fault === 'receipt') {
+        const original = db.runTransaction.bind(db);
+        spy = jest.spyOn(db, 'runTransaction').mockImplementation(callback => original(async tx => {
+          tx.create = () => { throw new Error('receipt fault'); };
+          return callback(tx);
+        }));
+      }
+      try { await expect(processBulkPurchase({ serviceId, tenantId, resellerId: reseller.id, quantity: 2, idempotencyKey: key() })).rejects.toThrow(
+        fault === 'balance' ? 'BALANCE_INVALID' : ['stock', 'parent-active', 'parent-status'].includes(fault) ? 'STOCK_INSUFFICIENT' : fault === 'receipt' ? 'receipt fault' : 'PERMISSION_DENIED'); }
+      finally { spy?.mockRestore(); }
+      expect((await receipts(reseller.id)).size).toBe(0);
+      expect((await db.collection('purchases').where('customerId', '==', reseller.id).get()).size).toBe(0);
+      expect((await db.collection('balanceTransactions').where('customerId', '==', reseller.id).get()).size).toBe(0);
+      expect((await account.collection('profiles').where('status', '==', 'sold').get()).size).toBe(0);
+      expect((await reseller.get()).data().balance).toBe(fault === 'balance' ? NaN : 100000);
+      expect((await account.get()).data().availableProfiles).toBe(fault === 'stock' ? 1 : 2);
     });
   });
 
@@ -390,7 +687,7 @@ describe('Purchases Integration Tests', () => {
     }
 
     test('detects duplicate purchase attempts within transaction', async () => {
-      const key = `dupe-test-${Date.now()}`;
+      const key = `fin2_dupe-test-${Date.now()}`;
       
       const results = await Promise.all([
         processPurchase({ serviceId, tenantId, customerId, customerEmail: 'customer@test.com', idempotencyKey: key }),
@@ -406,13 +703,13 @@ describe('Purchases Integration Tests', () => {
     });
 
     test.each(Array.from({ length: 6 }, (_, sample) => sample))('same-key contention preserves one debit/ledger/allocation sample %i', async () => {
-      const key = `same-key-${Date.now()}`;
+      const key = `fin2_same-key-${Date.now()}`;
       const results = await Promise.all(Array.from({ length: 3 }, () => processPurchase({
         serviceId, tenantId, customerId, customerEmail: 'customer@test.com', idempotencyKey: key,
       })));
       expect(new Set(results.map(result => result.purchaseId)).size).toBe(1);
       expect(results.filter(result => result.idempotent)).toHaveLength(2);
-      expect((await db.collection('idempotency').doc(`${tenantId}:${key}`).get()).data().status).toBe('done');
+      expect((await db.collection('financialReceipts').where('actorId', '==', customerId).get()).size).toBe(1);
       await assertFinancialState(1);
     });
 
@@ -424,7 +721,7 @@ describe('Purchases Integration Tests', () => {
         await account.update({ availableProfiles: 1 });
       }
       const results = await Promise.allSettled([0, 1].map(index => processPurchase({
-        serviceId, tenantId, customerId, customerEmail: 'customer@test.com', idempotencyKey: `different-${Date.now()}-${index}`,
+        serviceId, tenantId, customerId, customerEmail: 'customer@test.com', idempotencyKey: `fin2_different-${Date.now()}-${index}`,
       })));
       const success = results.filter(result => result.status === 'fulfilled');
       expect(success).toHaveLength(stock);
@@ -450,7 +747,7 @@ describe('Purchases Integration Tests', () => {
     });
 
     test('idempotent result includes idempotent flag', async () => {
-      const key = `flag-test-${Date.now()}`;
+      const key = `fin2_flag-test-${Date.now()}`;
       
       const result1 = await processPurchase({
         serviceId, tenantId, customerId, customerEmail: 'customer@test.com', idempotencyKey: key
@@ -502,7 +799,7 @@ describe('Purchases Integration Tests', () => {
     });
 
     test('handler + idempotencyKey: duplicate submit charges once (single purchase, cached result)', async () => {
-      const idempotencyKey = `handler-idem-${Date.now()}-abcdef`;
+      const idempotencyKey = `fin2_handler-idem-${Date.now()}-abcdef`;
       const ctx = authedContext();
 
       const first = await processPurchaseHandler({ serviceId, tenantId, idempotencyKey }, ctx);
@@ -784,7 +1081,7 @@ describe('Purchases Integration Tests', () => {
 
     test('bulk: same-key contention commits one debit, allocation and ledger', async () => {
       const resellerRef = await seedReseller();
-      const idempotencyKey = `bulk-contention-${Date.now()}`;
+      const idempotencyKey = `fin2_bulk-contention-${Date.now()}`;
       const results = await Promise.all([0, 1, 2].map(() => processBulkPurchase({
         serviceId, tenantId, resellerId: resellerRef.id, quantity: 1,
         resellerCommissionPercent: 10, idempotencyKey,

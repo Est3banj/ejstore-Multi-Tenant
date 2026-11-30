@@ -7,6 +7,7 @@ import { getServiceById } from '../services/firestore';
 import { getAvailableServiceStock } from '../services/marketplace';
 
 const { patchBalance } = vi.hoisted(() => ({ patchBalance: vi.fn() }));
+vi.mock('../services/firebase', () => ({ auth: { currentUser: { uid: 'u1' } }, db: {}, logAnalyticsEvent: vi.fn() }));
 
 vi.mock('../services/apiClient', () => ({
   customCallable: vi.fn(),

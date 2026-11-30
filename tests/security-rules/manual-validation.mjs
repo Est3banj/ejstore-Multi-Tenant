@@ -14,7 +14,7 @@ const gates = {
   events: null,
   readiness: null,
 };
-const counts = { candidate: 31, recharges: 14, membership: 19, handlers: 29, runtime: 23, events: 5 };
+const counts = { candidate: 31, recharges: 14, membership: 20, handlers: 29, runtime: 23, events: 5 };
 // 178 focused cases plus 43 real SDK/HTTP-boundary contracts.
 const frontendTestCount = 221;
 const selected = process.argv.slice(2);

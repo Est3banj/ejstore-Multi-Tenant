@@ -11,21 +11,62 @@ const {
   recordPurchaseLatency, 
   recordPurchaseSuccess
 } = require('./monitoring');
-const { withIdempotency, validateIdempotencyKey } = require('./idempotencyService');
+const { financialRequest } = require('./idempotencyService');
 const { requireCustomerTenant, requireCustomerActorTenant } = require('./customerMembership');
+
+function receiptResult(result) {
+  // Credentials/PINs stay in inventory, not in permanent request receipts.
+  return JSON.parse(JSON.stringify(result, (key, value) =>
+    ['credential', 'credentials', 'profilePin'].includes(key) ? undefined : value));
+}
+
+async function replayPurchase(result, actorId, tenantId, membership) {
+  return db.runTransaction(async tx => {
+    const authority = await membership(tx);
+    if ((typeof authority === 'string' ? authority : authority.tenantId) !== tenantId) throw new Error('PERMISSION_DENIED');
+    const purchase = (await tx.get(db.collection('purchases').doc(result.purchaseId))).data();
+    if (!purchase || purchase.customerId !== actorId || purchase.tenantId !== tenantId) throw new Error('PERMISSION_DENIED');
+    const serviceRef = db.collection('services').doc(purchase.serviceId);
+    if ((await tx.get(serviceRef)).data()?.tenantId !== tenantId) throw new Error('PERMISSION_DENIED');
+    const rows = result.profiles || [result];
+    const profiles = [];
+    for (const row of rows) {
+      const accountRef = serviceRef.collection('accounts').doc(row.accountId);
+      const account = (await tx.get(accountRef)).data();
+      const assignment = row.profileId ? (await tx.get(accountRef.collection('profiles').doc(row.profileId))).data() : account;
+      if (!account || (account.tenantId && account.tenantId !== tenantId) || !assignment || assignment.status !== 'sold'
+          || (assignment.tenantId && assignment.tenantId !== tenantId)
+          || assignment.soldTo !== actorId || assignment.purchaseId !== (row.assignmentId || result.purchaseId)) throw new Error('PERMISSION_DENIED');
+      profiles.push({ ...row, credential: account.credential, profilePin: row.profileId ? assignment.pin || null : null });
+    }
+    return result.profiles
+      ? { ...result, profiles, credentials: [...new Map(profiles.map(p => [JSON.stringify(p.credential), p.credential])).values()], linkTokens: purchase.linkTokens || null }
+      : { ...result, credential: profiles[0].credential, profilePin: profiles[0].profilePin, linkTokens: purchase.linkTokens || null };
+  });
+}
+
+function checkService(service, tenantId) {
+  if (!service) throw new Error('SERVICE_NOT_FOUND');
+  if (service.tenantId !== tenantId) throw new Error('PERMISSION_DENIED');
+  if (service.active === false) throw new Error('SERVICE_INACTIVE');
+  if ((service.serviceType || 'subscription') === 'diamond') throw new Error('DIAMOND_NOT_PURCHASABLE');
+}
+
+function checkedPrice(price) {
+  if (typeof price !== 'number' || !Number.isFinite(price) || price < 0) throw new Error('PRICE_INVALID');
+  return price;
+}
 
 async function processPurchase({ serviceId, tenantId, customerId, customerEmail, idempotencyKey, context }) {
   const startTime = Date.now();
+  if (context && context.auth?.uid !== customerId) throw new Error('PERMISSION_DENIED');
   const membership = transaction => context?.auth?.uid === customerId
     ? requireCustomerActorTenant(context, transaction) : requireCustomerTenant(customerId, transaction);
   if (await membership() !== tenantId) throw new Error('PERMISSION_DENIED');
 
-  if (idempotencyKey) {
-    const validation = validateIdempotencyKey(idempotencyKey);
-    if (!validation.valid) {
-      throw new Error(`IDEMPOTENCY_INVALID: ${validation.error}`);
-    }
-  }
+  const receipt = financialRequest(idempotencyKey, tenantId, customerId, 'purchase', [serviceId, customerId, 1]);
+  const replay = await receipt.read();
+  if (replay) return replayPurchase(replay, customerId, tenantId, membership);
 
   const operation = async () => {
     // Guard diamond (spec:diamond-services#distributor-exclusion, design:DD8):
@@ -33,7 +74,7 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
     // stock/balance. Legacy sin serviceType ⇒ 'subscription' (default).
     const serviceRef = db.collection('services').doc(serviceId);
     const serviceDocPre = await serviceRef.get();
-    const serviceData = serviceDocPre.data();
+    let serviceData = serviceDocPre.data();
     if (!serviceData) {
       throw new Error('SERVICE_NOT_FOUND');
     }
@@ -45,21 +86,16 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
     if ((serviceData.serviceType || 'subscription') === 'diamond') {
       throw new Error('DIAMOND_NOT_PURCHASABLE');
     }
-    const serviceHasCodeExtraction = serviceData.hasCodeExtraction === true;
-    const price = serviceData.promotionalPrice || serviceData.price;
+    checkService(serviceData, tenantId);
 
     const candidateAccounts = await findAvailableAccounts(serviceId);
-    if (candidateAccounts.length === 0) {
-      throw new Error('SERVICE_EXHAUSTED');
-    }
 
     const profileCandidates = await findAvailableProfiles(candidateAccounts);
-    if (profileCandidates.length === 0) {
-      throw new Error('SERVICE_EXHAUSTED');
-    }
 
     const result = await db.runTransaction(async (transaction) => {
       if (await membership(transaction) !== tenantId) throw new Error('PERMISSION_DENIED');
+      const existing = await receipt.read(transaction);
+      if (existing) return existing;
       const customerRef = db.collection('customers').doc(customerId);
       const customerDoc = await transaction.get(customerRef);
 
@@ -81,6 +117,10 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
       if (serviceDoc.data().tenantId !== tenantId) {
         throw new Error('PERMISSION_DENIED');
       }
+      serviceData = serviceDoc.data();
+      checkService(serviceData, tenantId);
+      const price = checkedPrice(serviceData.promotionalPrice || serviceData.price);
+      const serviceHasCodeExtraction = serviceData.hasCodeExtraction === true;
 
       const rawBalance = customerData.balance ?? 0;
       if (typeof rawBalance !== 'number' || !Number.isFinite(rawBalance) || rawBalance < 0) {
@@ -91,7 +131,7 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
         throw new Error('INSUFFICIENT_BALANCE');
       }
 
-      const selected = await selectProfileInTransaction(transaction, profileCandidates);
+      const selected = await selectProfileInTransaction(transaction, profileCandidates, tenantId);
       if (!selected) {
         throw new Error('SERVICE_EXHAUSTED');
       }
@@ -148,7 +188,7 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
         createdAt: now,
       });
 
-      return {
+      const committed = {
         purchaseId: purchaseRef.id,
         accountId: selected.accountRef.id,
         profileId: selected.profileRef ? selected.profileRef.id : null,
@@ -159,8 +199,13 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
         price,
         newBalance: currentBalance - price,
         hasCodeExtraction: serviceHasCodeExtraction,
+        ticketCode: buildTicketCode(purchaseRef.id, 0),
       };
+      receipt.write(transaction, receiptResult(committed));
+      return committed;
     });
+
+    if (result.idempotent) return replayPurchase(result, customerId, tenantId, membership);
 
     const linkTokens = await createPublicLinks(
       serviceId,
@@ -208,35 +253,44 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
     };
   };
 
-  if (idempotencyKey) {
-    return await withIdempotency(idempotencyKey, tenantId, operation);
-  }
-
-  return await operation();
+  return receipt.execute(async () => ({ idempotent: false, ...await operation() }),
+    result => replayPurchase(result, customerId, tenantId, membership));
 }
 
-async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEmail, resellerName, quantity, customerName, resellerCommissionPercent, idempotencyKey }) {
+async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEmail, resellerName, quantity, customerName, idempotencyKey, context }) {
   const startTime = Date.now();
 
-  if (idempotencyKey) {
-    const validation = validateIdempotencyKey(idempotencyKey);
-    if (!validation.valid) {
-      throw new Error(`IDEMPOTENCY_INVALID: ${validation.error}`);
-    }
-  }
+  const qty = ['number', 'string'].includes(typeof quantity) ? Number(quantity) : NaN;
+  if (!Number.isInteger(qty) || qty < 1 || qty > 50) throw new Error('INVALID_QUANTITY');
+  const resellerRef = db.collection('resellers').doc(resellerId);
+  const membership = async transaction => {
+    if (context && (context.auth?.uid !== resellerId || context.auth.token?.role !== 'reseller'
+        || (context.auth.token.tenantId && context.auth.token.tenantId !== tenantId))) throw new Error('PERMISSION_DENIED');
+    const snap = transaction ? await transaction.get(resellerRef) : await resellerRef.get();
+    if (!snap.exists) throw new Error('RESELLER_NOT_FOUND');
+    if (snap.data().tenantId !== tenantId) throw new Error('PERMISSION_DENIED');
+    if (!snap.data().isActive) throw new Error('RESELLER_INACTIVE');
+    // The reseller wallet remains the existing tenant authority. If the server
+    // registry carries an assignment, contradictions revoke it in the same tx.
+    const userRef = db.collection('users').doc(resellerId);
+    const user = transaction ? await transaction.get(userRef) : await userRef.get();
+    if (user.exists && ((user.data().role && user.data().role !== 'reseller')
+        || (user.data().tenantId && user.data().tenantId !== tenantId))) throw new Error('PERMISSION_DENIED');
+    return snap.data();
+  };
+  await membership();
+  const receipt = financialRequest(idempotencyKey, tenantId, resellerId, 'bulk_purchase', [serviceId, resellerId, qty, customerName || null]);
+  const replay = await receipt.read();
+  if (replay) return replayPurchase(replay, resellerId, tenantId, membership);
 
   const operation = async () => {
-    const qty = parseInt(quantity);
-    if (isNaN(qty) || qty < 1 || qty > 50) {
-      throw new Error('INVALID_QUANTITY');
-    }
 
     const serviceDoc = await db.collection('services').doc(serviceId).get();
     if (!serviceDoc.exists) {
       throw new Error('SERVICE_NOT_FOUND');
     }
 
-    const serviceData = serviceDoc.data();
+    let serviceData = serviceDoc.data();
     // P0-3: servicio comprado debe ser del tenant declarado (paridad con
     // processPurchase y con createDiamondOrder DD8).
     if (serviceData.tenantId !== tenantId) {
@@ -247,12 +301,8 @@ async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEm
     if ((serviceData.serviceType || 'subscription') === 'diamond') {
       throw new Error('DIAMOND_NOT_PURCHASABLE');
     }
-    const hasCodeExtraction = serviceData.hasCodeExtraction === true;
-
-    const basePrice = serviceData.promotionalPrice || serviceData.price;
-    const wholesalePrice = serviceData.wholesalePrice
-      || Math.round(basePrice * (1 - (resellerCommissionPercent || 0) / 100));
-    const totalPrice = wholesalePrice * qty;
+    checkService(serviceData, tenantId);
+    let hasCodeExtraction;
 
     const resellerRef = db.collection('resellers').doc(resellerId);
     const resellerDoc = await resellerRef.get();
@@ -273,21 +323,24 @@ async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEm
     if (typeof rawResellerBalance !== 'number' || !Number.isFinite(rawResellerBalance) || rawResellerBalance < 0) {
       throw new Error('BALANCE_INVALID');
     }
-    if (rawResellerBalance < totalPrice) {
-      throw new Error('INSUFFICIENT_BALANCE');
-    }
 
     const limitMultiplier = Math.min(qty * 2, 50);
     const bulkAccounts = await findAvailableAccounts(serviceId, limitMultiplier);
-    const bulkCandidates = await findAvailableProfiles(bulkAccounts);
+    const bulkCandidates = (await findAvailableProfiles(bulkAccounts)).slice(0, 200);
 
-    if (bulkCandidates.length < qty) {
-      throw new Error(`STOCK_INSUFFICIENT: ${bulkCandidates.length}/${qty}`);
-    }
 
     const result = await db.runTransaction(async (transaction) => {
-      const freshResellerDoc = await transaction.get(resellerRef);
-      const rawBalance = freshResellerDoc.data().balance ?? 0;
+      const freshReseller = await membership(transaction);
+      const existing = await receipt.read(transaction);
+      if (existing) return existing;
+      serviceData = (await transaction.get(db.collection('services').doc(serviceId))).data();
+      checkService(serviceData, tenantId);
+      hasCodeExtraction = serviceData.hasCodeExtraction === true;
+      const basePrice = checkedPrice(serviceData.promotionalPrice || serviceData.price);
+      const wholesalePrice = checkedPrice(serviceData.wholesalePrice
+        || Math.round(basePrice * (1 - (freshReseller.commissionPercent || 0) / 100)));
+      const totalPrice = checkedPrice(wholesalePrice * qty);
+      const rawBalance = freshReseller.balance ?? 0;
       if (typeof rawBalance !== 'number' || !Number.isFinite(rawBalance) || rawBalance < 0) {
         throw new Error('BALANCE_INVALID');
       }
@@ -313,7 +366,10 @@ async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEm
           if (!acctDoc.exists || !profDoc.exists) continue;
           const acctData = acctDoc.data();
           const profData = profDoc.data();
-          if ((acctData.availableProfiles || 0) <= 0 || profData.status !== 'available') continue;
+          if (acctData.tenantId && acctData.tenantId !== tenantId) throw new Error('PERMISSION_DENIED');
+          if (profData.tenantId && profData.tenantId !== tenantId) throw new Error('PERMISSION_DENIED');
+          if (acctData.active === false || (acctData.status && acctData.status !== 'available')) continue;
+          if ((acctData.availableProfiles || 0) <= (soldAccountRefs.get(candidate.accountRef.path)?.count || 0) || profData.status !== 'available') continue;
 
           writeOps.push({
             ref: candidate.profileRef,
@@ -345,7 +401,8 @@ async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEm
           const acctDoc = await transaction.get(candidate.accountRef);
           if (!acctDoc.exists) continue;
           const acctData = acctDoc.data();
-          if (acctData.status !== 'available') continue;
+          if (acctData.tenantId && acctData.tenantId !== tenantId) throw new Error('PERMISSION_DENIED');
+          if (acctData.active === false || acctData.status !== 'available') continue;
 
           writeOps.push({
             ref: candidate.accountRef,
@@ -443,7 +500,7 @@ async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEm
         createdAt: new Date().toISOString(),
       });
 
-      return {
+      const committed = {
         purchaseId: purchaseRef.id,
         credentials: uniqueCredentials,
         profiles: profilesData,
@@ -452,8 +509,14 @@ async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEm
         newBalance: freshBalance - totalPrice,
         wholesalePrice,
         totalPrice,
+        hasCodeExtraction,
+        ticketCode: buildTicketCode(purchaseRef.id, 0),
       };
+      receipt.write(transaction, receiptResult(committed));
+      return committed;
     });
+
+    if (result.idempotent) return replayPurchase(result, resellerId, tenantId, membership);
 
     const linkTokens = await createPublicLinks(
       serviceId,
@@ -500,11 +563,8 @@ async function processBulkPurchase({ serviceId, tenantId, resellerId, resellerEm
     };
   };
 
-  if (idempotencyKey) {
-    return await withIdempotency(idempotencyKey, tenantId, operation);
-  }
-
-  return await operation();
+  return receipt.execute(async () => ({ idempotent: false, ...await operation() }),
+    result => replayPurchase(result, resellerId, tenantId, membership));
 }
 
 module.exports = {

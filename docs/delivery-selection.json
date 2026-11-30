@@ -3989,17 +3989,17 @@
       {
         "path": "docs/delivery-closure.md",
         "action": "add",
-        "sha256": "d56beea620f8213162f7c6913781f98668d92e7c66b9e883a9317c9d11af400c"
+        "sha256": "66f8397f241f607bd90c757c98c8035cd149b8b6f65890245cd65266b7c48df6"
       },
       {
         "path": "docs/delivery-selection-review.json",
         "action": "add",
-        "sha256": "4971f1227931623f505c7bcc6bfdd8c23aea3f680170417fc4d1a047acd1ead1"
+        "sha256": "10401f44adf3bffd9664e36b66cb3faf7c6b7d126b3c0d1eaf2830166ec32149"
       },
       {
         "path": "docs/delivery-selection-review.md",
         "action": "add",
-        "sha256": "1053ad3703703052660a69a23b18af476345482b5a2aa6b96373a00578e4963b"
+        "sha256": "0921b85dfbb67d4ba095e0c1cb90e5701e4b91bf90c62f80833e8d487ae86758"
       },
       {
         "path": "docs/delivery-selection.json",
@@ -4091,8 +4091,8 @@
       {
         "path": "functions/diamondOrders.js",
         "action": "modify",
-        "sha256": "648ad882e1d61710711973b7c0857b7020bac7a85c16bcaca00a4afc1662b727",
-        "patchSha256": "c18012ec37679bd2edfba79fa3d3293a5cac37ed1e10d15800f43f23196953f6"
+        "sha256": "2dbd66787d5d3e9c5026520db79cd6fc8132785504c9c948e671e085f5c44f9b",
+        "patchSha256": "662fad4d65dddca4bcea17d578a8040d8dbea68643ce2eceddd3627be3af8670"
       },
       {
         "path": "functions/email-imap.js",
@@ -4143,14 +4143,14 @@
       {
         "path": "functions/purchases.js",
         "action": "modify",
-        "sha256": "f7cf378091c49ad3613f2778ad5fe6d7598a6fa7b30d7e4a41f83d9971efde59",
-        "patchSha256": "d7cc7363c9a8e2a544b042ddf7e3bacf6da6b2ffbe512f6e2e776f88726992af"
+        "sha256": "6e4645dae5a0b7efc31fe7276b5cc438da1df1bf05f1ed4afa7abcf6bc7e1801",
+        "patchSha256": "8cdd8c3e0e33f511ca5781fb14003faa0f8d7c3f001b106b2a6bd18cec1aa144"
       },
       {
         "path": "functions/recharges.js",
         "action": "modify",
-        "sha256": "7b0a9b52e28630617792a015fa5da2aa9d32e67cf3ab379464c2fc7a8c8a26cd",
-        "patchSha256": "58b4facbd70d4c2581c2931724aa132d5494c5b4c30203286f9194ab463d7368"
+        "sha256": "74e164658e1f7ec9a2944fdb1b3b210acc16d4545370529669b69a51d7d77dc7",
+        "patchSha256": "eee4efa277b767fbbb0ee2800c910e997d8281784c95f07a4216ef8855f919f8"
       },
       {
         "path": "functions/roulette.js",
@@ -4177,14 +4177,14 @@
       {
         "path": "functions/services/idempotencyService.js",
         "action": "modify",
-        "sha256": "5ffe1e80b3bf960a57b2d616050c16c753876ce88f780598be3bcb998a76da68",
-        "patchSha256": "166d0e439cb39aaab3f87051e9dcf859ce114b027959a62c6a3e1233ee829b5f"
+        "sha256": "a2cd9b57ed887d3f3f0ed53dbcff53d0c55349dadf7b390cdcc1edee926b40db",
+        "patchSha256": "969473749e36c13a443c63f0b7014d35b938ae36bd1651f868802b0f039eeec5"
       },
       {
         "path": "functions/services/inventoryService.js",
         "action": "modify",
-        "sha256": "afcfc070d24d02d3daad9ee1dc1af18364d0b405369074d545baef780bfebb85",
-        "patchSha256": "e1fe6780575282903076fe205c2f0b05e823b123df7957707c2a93f6a612132f"
+        "sha256": "15eb93ee2d551dd735c649dc634d299671875d94ddc6fa6b3af10193c44789e6",
+        "patchSha256": "620b813c607173e4d7d15e4a5cd4fb7634ddc105690792f1536e52608dc1955e"
       },
       {
         "path": "functions/services/monitoring.js",
@@ -4212,8 +4212,8 @@
       {
         "path": "functions/services/purchaseService.js",
         "action": "modify",
-        "sha256": "640f7b43c38d2e650002312d7dc9fe474aaab977fc2fae39e8425bfd4c8c6575",
-        "patchSha256": "942e7d9269626cd67eb8350adc3d2b721c0cddf0b4ad17a5e5bdab4030ea3b91"
+        "sha256": "b4f0e047fb1a9fa6729d58cf587ad7bc82a9a3b57bd36bcf809e766a90cc0700",
+        "patchSha256": "2722e47781253c32631ace7e15842e0bc51da918f81b2f806e4f39c1a575dc0c"
       },
       {
         "path": "functions/tests/integration/admin.test.js",
@@ -4248,7 +4248,7 @@
       {
         "path": "functions/tests/integration/diamondOrders.test.js",
         "action": "add",
-        "sha256": "297e70529fd040349dcc35a1811d32ef25148e1b0d6a381f6c03b70313dc1b05"
+        "sha256": "4bdc0e7aa411bf0907d292500b37c96f0b2eee1e874e208d365990d35dba6e09"
       },
       {
         "path": "functions/tests/integration/firestore.test.js",
@@ -4273,7 +4273,7 @@
       {
         "path": "functions/tests/integration/membershipConsumers.test.js",
         "action": "add",
-        "sha256": "eafc6f2e2b67979d4be56a8cdd04d0a54aabba35eb3a267b38e4d5c0e940c8a0"
+        "sha256": "269bd8af3ede2a3681b9bea242bee642c92bf9b0c413f9bacdc3855bc4ed7dc5"
       },
       {
         "path": "functions/tests/integration/notificationTriggers.test.js",
@@ -4298,7 +4298,7 @@
       {
         "path": "functions/tests/integration/purchases.test.js",
         "action": "add",
-        "sha256": "6ae2e71f69eb14130a0c3b5d862b30e1886d93e378819633cf5a2c1caf939e4d"
+        "sha256": "b01c123566b1604f50dbd85dc9c9c6c897df51d27504e21101fb0960e3a8dbc2"
       },
       {
         "path": "functions/tests/integration/rateLimit.test.js",
@@ -4313,7 +4313,7 @@
       {
         "path": "functions/tests/integration/recharges.test.js",
         "action": "add",
-        "sha256": "d238c84f6cecae667ad676cf2f5e6a058ed5edbe20aa98c7ac1eb8cecc23c5e5"
+        "sha256": "4e435d3ac5aa4194db68d6dd553972b2149286b6baa929b9850181f2705513f4"
       },
       {
         "path": "functions/tests/integration/resellerBalance.test.js",
@@ -4520,12 +4520,12 @@
       {
         "path": "openspec/changes/migracion-functions-vercel/apply-progress.md",
         "action": "add",
-        "sha256": "20ef5854854bb61ee6e1f27600350580d791ba3a5a9b92a5e1005989d62edae7"
+        "sha256": "601fc03d2ad0c334533fd8f5a6957eddc8d8ba518a6b0fede99f1ef0a4cd2f36"
       },
       {
         "path": "openspec/changes/migracion-functions-vercel/design.md",
         "action": "add",
-        "sha256": "3f1c2647383197e1512af05c90074a67bb6ed75b7b3a271716aea7fee1652b1c"
+        "sha256": "dd00e383bf8285e9134885470222e3289c32a72bc287648391f79e820fc2e0bc"
       },
       {
         "path": "openspec/changes/migracion-functions-vercel/explore.md",
@@ -4590,7 +4590,7 @@
       {
         "path": "openspec/changes/migracion-functions-vercel/tasks.md",
         "action": "add",
-        "sha256": "660ec14ce3da02ee09146c41454a5f11e3f1d844ca63ae6d1099f0c582078024"
+        "sha256": "84aeb1e3c949d40b5e3cc0f1902ff3411e175c8e57ae209f2290fb455a622f1a"
       },
       {
         "path": "package-lock.json",
@@ -5074,7 +5074,7 @@
       {
         "path": "src/services/__tests__/serverWrites.test.ts",
         "action": "add",
-        "sha256": "7d0208e05e49a2ac90e660fd728276fc2c30b03343f1f9ea063d3f51b42957c5"
+        "sha256": "36746a1b56e2779360a8ba9b80077fd2b57ee2fcc2dbd9483eaa4868e7182320"
       },
       {
         "path": "src/services/analyticsPrivacy.ts",
@@ -5120,8 +5120,8 @@
       {
         "path": "src/services/marketplace.ts",
         "action": "modify",
-        "sha256": "adaf5a27f6a050343cb66298b30b21b0126b514bdb062853875e395437061c23",
-        "patchSha256": "3bbe3219212e29f5126b47798e78de2c88c8558adbcce82e5baa82f879da9df5"
+        "sha256": "6095d9822e31f08ad13d9c2132cc55ee9dc05269e89d49714eae7f92fc5ab9bb",
+        "patchSha256": "64eebc6caf3e5a22b0f1ee2406392124f97946fd2801ac5ec921b9844757b753"
       },
       {
         "path": "src/services/sentry.ts",
@@ -5191,7 +5191,7 @@
       {
         "path": "src/test/DiamondFFVerify.test.tsx",
         "action": "add",
-        "sha256": "0c2b9299ada908d33a9dcef02454207eaec944d281446c53ec49611c5c6a24d9"
+        "sha256": "4becb4d96cb0b5b4e39b1777c159ef9d9c93e99b09f880dd5535b0a6ec0aa03f"
       },
       {
         "path": "src/test/DiamondOrdersSection.test.tsx",
@@ -5201,7 +5201,7 @@
       {
         "path": "src/test/DiamondPurchaseFlow.test.tsx",
         "action": "add",
-        "sha256": "d3155c881953bf658332b6ca761f12f5067c3cf8ae208aad33c73c79d2159fe3"
+        "sha256": "c9801a2c0d03aa3d13381bff6c031bdb5da15efc46e6dd1c298b3537d29a873b"
       },
       {
         "path": "src/test/GeneralTermsRemoval.test.tsx",
@@ -5271,7 +5271,7 @@
       {
         "path": "src/test/PurchaseBalanceSync.test.tsx",
         "action": "add",
-        "sha256": "84552acc7b984eede238f8b34c78f96e28c1cddd4b6ba217e47ad317dd808a50"
+        "sha256": "6fa70ad127f3b30e3a90e313c2a35e242385e33336f90917889ecbca5eaccdd8"
       },
       {
         "path": "src/test/PurchaseConfirmModal.test.tsx",
@@ -5491,8 +5491,8 @@
       {
         "path": "tests/security-p0/purchases.test.cjs",
         "action": "modify",
-        "sha256": "ef4c7178a1abe363506660ea0dd8bd26daea40108c7d2f457d577cfe8d3995a3",
-        "patchSha256": "e0581854c2a0072dcea8eb9d9199d486fc7875aa6d54745654537736e78853f2"
+        "sha256": "12e62a57e73294934b4c05f16a84521d58a47e67a890a8b3e7cddd6541522ba4",
+        "patchSha256": "b1f0ab235a8848108202ae98d422993d5e166c1c0c2b88a639c188b1ba97a08d"
       },
       {
         "path": "tests/security-p0/run.mjs",
@@ -5624,13 +5624,13 @@
       {
         "path": "tests/security-rules/manual-validation.mjs",
         "action": "modify",
-        "sha256": "60fd19dce803af7b4547a0420e6c679a5afab8bbb3d1c960541c0c0cd8665779",
-        "patchSha256": "b9a66941036c5bad490cc241b16e4b5b17a326077e361df4184551a34e9d4f05"
+        "sha256": "6bf14d525a55b07efb8978b308da56f765ffda1e9ef261dc19552728d885e548",
+        "patchSha256": "f6c4256e3a35f0aee9ad3024f4ac00d23f2523d8a93f31aebe0cc7a3f3041a0d"
       },
       {
         "path": "tests/security-rules/membership.test.mjs",
         "action": "add",
-        "sha256": "4824380a0dce57eb2381c7b558d8a9d357e894f327375c9b44974e0230d25322"
+        "sha256": "8590833f92d296765e59b3c50f50160fa1c167a5e5863ba7c3bb5c6027a00b40"
       },
       {
         "path": "tests/security-rules/notification-events.test.cjs",
@@ -5647,8 +5647,8 @@
       {
         "path": "tests/security-rules/public-links.test.cjs",
         "action": "modify",
-        "sha256": "0a1a79e10a1d3247de1686aa36c8588f513249a5d783d942caf7bf8bed87fcaa",
-        "patchSha256": "a7b2624e5f5aef25ee01eed37192447d60a81e0b074a44f4ac9c75ecfef39ee0"
+        "sha256": "5942c227511aaf832e3146254792fb10d654be254534a6e61336250b43d66a69",
+        "patchSha256": "69ebc3f41ccf4c919960c9e150a77bb47bf1a9ec7272d7676c9ff8442b0b9ad2"
       },
       {
         "path": "tests/security-rules/README.md",

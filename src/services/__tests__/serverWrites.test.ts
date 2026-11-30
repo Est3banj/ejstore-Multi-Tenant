@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { doc, addDoc, updateDoc, setDoc, getDoc } from 'firebase/firestore';
 import { customCallable } from '../apiClient';
-import { createTicket, updateTicket } from '../marketplace';
+import { createTicket, updateTicket, processPurchase, processBulkPurchase, createDiamondOrder } from '../marketplace';
+import { auth } from '../firebase';
 import { register, login, signInWithGoogle, ensureUserRecord, getCustomerData } from '../auth';
 import { createRechargeRequest, approveRecharge, rejectRecharge } from '../firestore';
 
-vi.mock('../firebase', () => ({ auth: {}, db: {}, logAnalyticsEvent: vi.fn() }));
+vi.mock('../firebase', () => ({ auth: { currentUser: { uid: 'uid' } }, db: {}, logAnalyticsEvent: vi.fn() }));
 vi.mock('../apiClient', () => ({ customCallable: vi.fn() }));
 vi.mock('../tenant', () => ({ detectTenantFromUrl: () => 'tenant' }));
 vi.mock('firebase/app', () => ({ FirebaseError: class FirebaseError extends Error {} }));
@@ -19,10 +20,46 @@ vi.mock('firebase/auth', () => ({
 
 const callable = vi.mocked(customCallable);
 beforeEach(() => {
+  sessionStorage.clear();
   vi.clearAllMocks();
   callable.mockReset().mockResolvedValue({ data: { ticketId: 'stable-id' } });
   vi.mocked(doc).mockReturnValue({ id: 'stable-id' } as never);
   vi.mocked(getDoc).mockResolvedValue({ exists: () => false } as never);
+});
+
+describe('financial intent lifecycle', () => {
+  it.each(['purchase', 'bulk', 'diamond'])('%s persists key across ambiguous retry/remount; success starts a new intent', async mode => {
+    const submit = () => mode === 'purchase' ? processPurchase({ serviceId: 's', tenantId: 't' })
+      : mode === 'bulk' ? processBulkPurchase({ serviceId: 's', tenantId: 't', quantity: 2, customerName: 'B' })
+        : createDiamondOrder({ serviceId: 's', tenantId: 't', freeFireId: '123456789', idempotencyKey: 'old-ui-key' });
+    callable.mockRejectedValueOnce(new Error('lost response'));
+    await expect(submit()).rejects.toThrow('lost response');
+    const first = callable.mock.calls[0][1] as { idempotencyKey: string };
+    expect(first.idempotencyKey).toMatch(/^fin2_[a-f0-9-]+$/);
+    await submit();
+    expect(callable.mock.calls[1][1]).toEqual(first);
+    await submit();
+    expect((callable.mock.calls[2][1] as { idempotencyKey: string }).idempotencyKey).not.toBe(first.idempotencyKey);
+  });
+  it('scopes pending requests to actor, operation, quantity and beneficiary', async () => {
+    callable.mockRejectedValue(new Error('ambiguous'));
+    const submit = (quantity = 1, customerName = 'A') => processBulkPurchase({ serviceId: 's', tenantId: 't', quantity, customerName }).catch(() => {});
+    await submit(); await submit(2); await submit(1, 'B');
+    const original = auth.currentUser!.uid;
+    Object.assign(auth.currentUser!, { uid: 'other' });
+    try { await submit(); } finally { Object.assign(auth.currentUser!, { uid: original }); }
+    const keys = callable.mock.calls.map(call => (call[1] as { idempotencyKey: string }).idempotencyKey);
+    expect(new Set(keys).size).toBe(4);
+  });
+  it('storage failure before sending fails closed; cleanup failure after confirmed success stays successful', async () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => { throw new Error('storage unavailable'); });
+    try { await expect(processPurchase({ serviceId: 's', tenantId: 't' })).rejects.toThrow('storage unavailable'); }
+    finally { get.mockRestore(); }
+    expect(callable).not.toHaveBeenCalled();
+    const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => { throw new Error('cleanup failed'); });
+    try { await expect(processPurchase({ serviceId: 's', tenantId: 't' })).resolves.toEqual({ ticketId: 'stable-id' }); }
+    finally { remove.mockRestore(); }
+  });
 });
 
 describe('tickets use authenticated server writes', () => {

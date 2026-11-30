@@ -12,6 +12,23 @@ const { requireCustomerTenant, assertTenantScope } = require('./services/custome
 
 const log = createModuleLogger('recharges');
 
+function runRechargeCreateTransaction(callback) {
+  return db.runTransaction(async tx => {
+    try {
+      return await callback(tx);
+    } catch (error) {
+      // Same narrow emulator 1.20.4 read invalidation as admin balance writers.
+      // Let the SDK roll back/back off within its five attempts; never repeat
+      // the handler or its postcommit notifications. Production is unchanged.
+      if (process.env.FIRESTORE_EMULATOR_HOST && error.code === 3 &&
+          error.details === 'Transaction is invalid or closed.') {
+        throw Object.assign(new Error('Emulator aborted transaction', { cause: error }), { code: 10 });
+      }
+      throw error;
+    }
+  });
+}
+
 const RECHARGE_MIN = 1000;
 const RECHARGE_MAX = (() => {
   const fromEnv = parseInt(process.env.RECHARGE_MAX_AMOUNT, 10);
@@ -435,7 +452,7 @@ async function createRechargeRequest(data, context) {
   const lockRef = db.collection('recharge_locks').doc(userId);
   const keyedRef = rawIdempotencyKey ? db.collection('recharges').doc(`${userId}__${rawIdempotencyKey}`) : null;
 
-  const created = await db.runTransaction(async (transaction) => {
+  const created = await runRechargeCreateTransaction(async (transaction) => {
     const currentTenant = ['reseller', 'admin', 'superadmin'].includes(identity.role)
       ? identity.tenantId : await requireCustomerTenant(userId, transaction);
     if (currentTenant !== rechargeTenantId) {

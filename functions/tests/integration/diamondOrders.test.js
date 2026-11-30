@@ -40,12 +40,14 @@ const {
 } = require('../../email');
 const { processPurchase } = require('../../services/purchaseService');
 const {
-  processPurchase: processPurchaseHandler,
-  processBulkPurchase: processBulkPurchaseHandler,
+  processPurchase: rawPurchaseHandler,
+  processBulkPurchase: rawBulkHandler,
 } = require('../../purchases');
+const processPurchaseHandler = (data, context) => rawPurchaseHandler({ idempotencyKey: uniqueKey(), ...data }, context);
+const processBulkPurchaseHandler = (data, context) => rawBulkHandler({ idempotencyKey: uniqueKey(), ...data }, context);
 
 function uniqueKey(prefix = 'diamond-key') {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  return `fin2_${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 describe("B3' — diamond orders (emulator)", () => {
@@ -333,7 +335,21 @@ describe("B3' — diamond orders (emulator)", () => {
       expect(sendEmail).toHaveBeenCalledTimes(1);
     });
 
-    test('deterministic doc-ID defense: pre-existing order doc → return it, no deduction', async () => {
+    test('durable diamond binding rejects target reuse and replays after cache deletion/price changes', async () => {
+      const payload = basePayload();
+      const first = await createDiamondOrder(payload, customerCtx());
+      await db.collection('idempotency').doc(`${tenantId}:${payload.idempotencyKey}`).delete();
+      await db.collection('services').doc(serviceId).update({ price: 999999 });
+      expect(await createDiamondOrder(payload, customerCtx())).toMatchObject({ orderId: first.orderId, price: 15000, newBalance: 35000, idempotent: true });
+      await expect(createDiamondOrder({ ...payload, freeFireId: '987654321' }, customerCtx())).rejects.toMatchObject({
+        code: 'already-exists', details: { code: 'IDEMPOTENCY_CONFLICT' },
+      });
+      expect(await ownOrderDocs()).toHaveLength(1);
+      expect(await ownBalanceTx()).toHaveLength(1);
+      expect((await db.collection('customers').doc(customerId).get()).data().balance).toBe(35000);
+    });
+
+    test('pre-existing unbound order is not promoted to a durable receipt', async () => {
       const payload = basePayload();
       const orderId = `${tenantId}_${payload.idempotencyKey}`;
       await db.collection('diamondOrders').doc(orderId).set({
@@ -349,10 +365,9 @@ describe("B3' — diamond orders (emulator)", () => {
         createdAt: admin.firestore.Timestamp.now(),
       });
 
-      const result = await createDiamondOrder(payload, customerCtx());
-
-      expect(result).toMatchObject({ success: true, orderId, status: 'pending', idempotent: true });
-      expect(result.newBalance).toBe(customerBalance);
+      await expect(createDiamondOrder(payload, customerCtx())).rejects.toMatchObject({
+        code: 'failed-precondition', details: { code: 'IDEMPOTENCY_LEGACY_UNVERIFIABLE' },
+      });
 
       const customerDoc = await db.collection('customers').doc(customerId).get();
       expect(customerDoc.data().balance).toBe(customerBalance);

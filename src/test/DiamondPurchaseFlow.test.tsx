@@ -6,6 +6,7 @@ import { customCallable } from '../services/apiClient';
 import { getServiceById } from '../services/firestore';
 
 const { patchBalance } = vi.hoisted(() => ({ patchBalance: vi.fn() }));
+vi.mock('../services/firebase', () => ({ auth: { currentUser: { uid: 'u1' } }, db: {}, logAnalyticsEvent: vi.fn() }));
 
 vi.mock('../services/apiClient', () => ({
   customCallable: vi.fn(),
@@ -64,6 +65,7 @@ const acceptTermsAndOpenModal = async () => {
 
 describe('Diamond purchase flow (Product page)', () => {
   beforeEach(() => {
+    sessionStorage.clear();
     vi.mocked(getServiceById).mockResolvedValue(diamondService as never);
     mockedCallable.mockReset();
     patchBalance.mockReset();

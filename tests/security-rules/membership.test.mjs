@@ -29,6 +29,20 @@ before(async () => {
 });
 after(async () => { if (env) try { await env.clearFirestore(); } finally { await env.cleanup(); } });
 
+test('durable financial receipts are backend-only even for owner and superadmin', async () => {
+  await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'financialReceipts/permanent'), {
+    version: 2, actorId: 'owner', tenantId: 'a', result: { purchaseId: 'purchase', newBalance: 900 },
+  }));
+  for (const name of ['anon', 'owner', 'other', 'admin-a', 'admin-b', 'root']) {
+    const ref = doc(actors[name], 'financialReceipts/permanent');
+    await assertFails(getDoc(ref));
+    await assertFails(getDocs(collection(actors[name], 'financialReceipts')));
+    await assertFails(setDoc(doc(actors[name], 'financialReceipts/forged'), { actorId: name }));
+    await assertFails(updateDoc(ref, { actorId: name }));
+    await assertFails(deleteDoc(ref));
+  }
+});
+
 test('historical exploit really allowed initial forged membership and later reassignment', async () => {
   const historical = await initializeTestEnvironment({ projectId, firestore: { host, port, rules: await readBaseline() } });
   try {

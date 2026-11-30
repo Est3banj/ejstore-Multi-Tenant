@@ -1,5 +1,54 @@
 # Revisión de selección antes de versionar — 2026-11-30
 
+## Revisión financiera durable sobre b3f32ca — GO técnico local / release NO-GO
+
+Unidad nueva exacta:24 rutas modify,0 add/delete en
+`delivery-selection-review.json:financialFollowup.exactDeltaPaths`. El bloque
+technicalFollowup de18 rutas contra966d00d queda como historia, no selección actual.
+Hashes completos/patches en el inventario; no autoriza Git ni publicación.
+
+Runtime: idempotencyService/purchaseService/inventoryService/purchases/diamondOrders;
+SPA: marketplace adapter; regresiones purchases/diamondOrders/membershipConsumers,
+serverWrites/PurchaseBalanceSync/DiamondPurchaseFlow/DiamondFFVerify, P0 purchases, rules membership/public-links y su
+contador explícito membership20 en manual-validation;
+evidencia: closure/review.json/md/selection y design/tasks/apply-progress existentes.
+No paquetes/locks/rules productivas/events modificados por este bloque.
+
+Contratos rastreados: Product y CatalogoMayorista omitían clave en suscripciones/bulk;
+diamantes sí la enviaba, pero compartía cache no ligada a actor. Los tres adapters
+persisten fin2_ por intención/uid/tenant/payload. HTTP rechaza ausencia y legacy
+no demostrable; conflicto exacto usa already-exists/IDEMPOTENCY_CONFLICT, HTTP409.
+Recibos permanentes no incorporan credenciales/PINs ni vencimiento. Bulk conserva
+fórmulas de precio y wallet reseller, toma comisión fresca server-side y revalida
+autoridad/tenant/activo/stock transaccionales. Las cargas admin no cambian.
+
+Evidencia FINAL Node22: integral `npm exec --offline --package=node@22 -- npm run validate:vercel`
+exit0; backend18/540, API75, raíz53/510, P080, reglas20/31/14, contratos221,
+handlers29/runtime23/events5, histórico14+32, lint0/typechecks/checkers PASS.
+Log tool_22e76f6dd001o46t5k9n0IzUZ9 SHA256
+62dffb01cf66c157e79bf8a7aeaee0523bee0d724768df38a3896f49e2281a82.
+No instalación limpia nueva, snapshot/build ni test remoto: fuente working tree.
+
+Preservación68 PASS;543 previas no seleccionadas =13 ampliadas explícitamente+
+530 intactas, además7 rutas del bloque previo sin cambios. Events/8 pares locks
+intactos, índice0, HEAD b3f32ca preservado. Inventario original mantiene base b463d89;
+no se rebasan hashes frozen ni se confunde la propuesta global con este delta24.
+Auditoría temporal financial-durable-audit.json hashea los24 bytes exactos, incluidos
+JSON/inventario sin introducir ciclos internos. Diff --check PASS.
+
+Tres fallos intermedios de recargas gRPC3 permanecen como deuda independiente;
+no se proclama resuelta la intermitencia por una repetición verde. Timeout compras
+sin lease llevó al create/poll/takeover acotado y pruebas de orphan/cleanup. Recibo
+siempre dentro del commit; no depende del cleanup ni de la vida de la lease.
+Se conserva el caso comisión100/precio mayorista0 válido (admin.js), probado con
+saldo/stock/ledger/recibo/replay exactos; no se cambia política financiera.
+
+GO acotado al bloque implementado y gate local; release NO-GO por cutover fin2_,
+E2E dominio, artefactos/procedencia, preflight y reconciliación legacy. Próximo paso
+finito: revisión selectiva de estos24 hunks y decisión explícita de autorización
+Git; investigar la intermitencia de recargas con su traza antes de certificar
+estabilidad del gate. No autorización Git/build/publicación implícita.
+
 ## Dictamen final del delta sobre966d00d — GO local / release NO-GO
 
 Este encabezado supersede el paso pendiente de revisión del bloque de abajo.
@@ -683,3 +732,59 @@ rutas son estos documentos; la corrección Admins no cambia el número de rutas 
   cerrar selección exacta y recién después pedir autorización de commit.
 - **Relevant files:** review.json/md (disposición/evidencia), Admins.tsx (boolean),
   closure/apply-progress (continuidad), delivery-selection.json (inventario, no stage).
+# BLOQUE1 — congelamiento de fuente sobre b3f32ca (2026-11-30)
+
+**GO para solicitar commit selectivo de fuente; release NO-GO.** Revisión de las24
+rutas iniciales completada; correcciones dirigidas y gate integral final PASS.
+Lista vigente: review.json `financialFollowup.exactDeltaPaths`,
+**26 modify,0 add/delete**. Se agregan explícitamente recharges.js y su test por el
+defecto reproducido. Ninguna autorización Git/build/deploy implícita.
+
+- **P1 corregido — recargas/emulador:** primera corrida dirigida114/115, mismo
+  caso concurrent creates SAME key,9273ms, gRPC3 exacto. SDK instalado sólo reintenta
+  code3 si message contiene `transaction has expired`; esta respuesta no coincide.
+  Normalización mínima dentro del callback de create, sólo con emulator host y
+  code3/details exactos, a ABORTED10. SDK controla rollback/backoff/cinco intentos;
+  no retry de handler, acreditación ni avisos. No se atribuye un defecto de producción.
+- **P2 corregido — replay:** tenant contradictorio del perfil no se comprobaba,
+  aunque sí cuenta/owner/assignment/purchase/service/membership. Test red reproduce
+  entrega; guard adicional niega con finanzas intactas. Es defensa ante datos de
+  servidor inconsistentes; no prueba escritura cliente en perfiles protegidos.
+- **Atomicidad/binding:** recibo create-only con saldo/stock/compra/ledger; namespace
+  tenant+key compartido, payload arrays canónicos. Recibos sin claves/credenciales/PIN
+  ni TTL; reglas deniegan todo acceso cliente. Replay revalida pertenencia/asignación.
+- **Lease/races:** prueba controlada pausa dueño antes del tx, vence lease, toma
+  nuevo dueño y pausa segundo tx; viejo confirma y su cleanup NO borra lease nuevo.
+  Segundo relee recibo: mismo purchaseId, saldo42000, ledger/compra/recibo1, stock1.
+- **Legacy/UI:** fin2_ obligatorio API; cache sin binding u orden sin recibo falla
+  cerrado. SPA persiste intención por uid/operación/tenant/servicio/beneficiario;
+  rechazo conserva clave, éxito limpia, fallo de storage antes de enviar aborta.
+  Sin backfill ni garantía para storage borrado/nueva pestaña/proveedores externos.
+
+Pruebas dirigidas: recargas3/119 y financieras4/171, cero skip/todo, log
+`tool_22e87b843001FpK20c7NKI14Jx`. Comandos/fallos y alcance de pruebas controladas
+en apply-progress, sección BLOQUE1. El historial siguiente se conserva como evidencia
+anterior; sus24 rutas y540 tests no describen el cierre nuevo.
+
+Gate integral final: `npm exec --offline --package=node@22 -- npm run validate:vercel`
+exit0, Node22.23.5/Java24/emulador1.20.4. Backend18/546, API5/75, frontend53/510,
+P080, reglas20/31/14, contratos221, handlers29/runtime23/events5, histórico14+32,
+checker, lint global/seleccionado40 y ambos typechecks PASS. Log
+`tool_22e8b1f46001y0dZMw9OwIePcZ`, SHA256
+`38089a1cc56e15eae8a1a19e102e8ed8a0e961f5809ef3c9dfc28994cccff20e`.
+No segunda corrida integral para reemplazar un rojo: esta pasada fue exit0.
+
+Auditoría final externa `block1-final-audit.json` en scratch opencode:26 hashes de
+bytes completos +26 patches binarios contra HEAD, agregado sorted [path,sha256].
+Inventario versionable hashes25 (incluye review.json), omite su selfhash; lista
+histórica amplia del inventario NO es selección del próximo commit.68 preservados,
+528 antes no seleccionados intactos;15 ampliados explícitos de543 anteriores;
+8 pares manifest/lock y events intactos. Runtime/tests byte-exactos al snapshot
+pre-gate; después sólo docs/inventario/evidencia. HEAD b3f32ca e índice vacío.
+
+Prerrequisitos para build futuro: autorización propia, commit/ref aprobado de estas
+26 rutas, revisión de receta/entorno público Node22 y pares lock, procedencia de
+artefactos API/SPA ligados a ese ref y auditoría de contenidos. Release sigue
+bloqueado por históricos/cutover fin2_ con clientes viejos, artefactos, E2E dominio y
+preflight de destino, con publicación autorizada separadamente. No se decidió
+backfill ni target/config. BLOQUE1 cerrado; Git pendiente de autorización específica.

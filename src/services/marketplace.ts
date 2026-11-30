@@ -14,7 +14,7 @@ import {
   Timestamp,
   type Firestore,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { customCallable, customAdminCallable } from './apiClient';
 import type {
   ServiceAccount,
@@ -261,10 +261,27 @@ export const getPurchases = async (customerId: string): Promise<Purchase[]> => {
 };
 
 // Cloud Function wrappers
+// Persist the outstanding intent BEFORE sending. Ambiguous transport errors and
+// remounts reuse it; confirmed success alone clears it. No price from the browser.
+async function financialCall<T>(operation: string, data: Record<string, unknown>): Promise<T> {
+  const actor = auth.currentUser?.uid;
+  if (!actor) throw new Error('Debe iniciar sesión');
+  const identity = JSON.stringify([actor, operation, data.tenantId, data.serviceId,
+    data.quantity ?? 1, data.customerName || null, data.freeFireId || null]);
+  const storageKey = `financial-intent-v2:${identity}`;
+  let key = sessionStorage.getItem(storageKey);
+  if (!key) {
+    key = `fin2_${crypto.randomUUID()}`;
+    sessionStorage.setItem(storageKey, key);
+  }
+  const result = await customCallable<T>(operation, { ...data, idempotencyKey: key });
+  try { sessionStorage.removeItem(storageKey); } catch { /* confirmed debit is success */ }
+  return result.data;
+}
+
 export const processPurchase = async (data: PurchaseRequest): Promise<PurchaseResponse> => {
   try {
-    const result = await customCallable<PurchaseResponse>('processPurchase', data);
-    return result.data;
+    return await financialCall<PurchaseResponse>('processPurchase', { ...data });
   } catch (error) {
     console.error('Error processing purchase:', error);
     throw error;
@@ -285,8 +302,7 @@ export const extraerCodigo = async (data: ExtraerCodigoRequest): Promise<Extraer
 
 export const createDiamondOrder = async (data: CreateDiamondOrderRequest): Promise<CreateDiamondOrderResponse> => {
   try {
-    const result = await customCallable<CreateDiamondOrderResponse>('createDiamondOrder', data);
-    return result.data;
+    return await financialCall<CreateDiamondOrderResponse>('createDiamondOrder', { ...data });
   } catch (error) {
     console.error('Error creating diamond order:', error);
     throw error;
@@ -562,8 +578,7 @@ export const processBulkPurchase = async (data: {
   quantity: number;
   customerName?: string;
 }): Promise<ProcessBulkPurchaseResponse> => {
-  const result = await customCallable<ProcessBulkPurchaseResponse>('processBulkPurchase', data);
-  return result.data;
+  return financialCall<ProcessBulkPurchaseResponse>('processBulkPurchase', { ...data });
 };
 
 export const getResellers = async (tenantId: string): Promise<Reseller[]> => {

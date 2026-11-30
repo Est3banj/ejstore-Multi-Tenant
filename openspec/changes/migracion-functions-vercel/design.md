@@ -18,6 +18,104 @@ Todo requisito de las 9 specs es satisfiable con las decisiones D1–D16 de abaj
 
 ## 2. Architecture Decisions
 
+### BLOQUE1 final source review — 2026-11-30
+
+Recharge concurrent-create naturally reproduced emulator1.20.4's exact numeric3 /
+details `Transaction is invalid or closed.`. Apply the existing admin balance
+pattern locally to the CREATE callback only: emulator host + exact code/details
+becomes ABORTED10; real SDK rollback/backoff/five-attempt bound. No settlement or
+production changes, no whole-handler/notification retries. Test-only injected
+exhaustion removes randomized delay, not SDK attempts or rollback; other cases and
+natural concurrency retain normal timing and existing deadlines.
+
+Replay must also reject an explicit foreign profile tenant, even when its parent
+account, owner and assignment IDs match. This closes inconsistent server metadata
+without changing authoritative financial results or legacy missing-tenant behavior.
+Controlled lease takeover with a paused old worker proves owner-checked cleanup
+preserves a newer lease and the receipt prevents a second debit after either resumes.
+
+### Financial durability follow-up — local source on b3f32ca (2026-11-30)
+
+Supersedes the cache/bulk limitations below for the new financial protocol only.
+Trace: Product.handleDirectPurchase -> marketplace.processPurchase -> callable
+processPurchase -> purchaseService; CatalogoMayorista -> marketplace.processBulkPurchase
+-> callable processBulkPurchase -> purchaseService. Both previously omitted keys.
+Product diamond -> marketplace.createDiamondOrder -> diamondOrders was the only
+other runtime withIdempotency caller. Wompi/recharges only import key validation;
+generic idempotency helpers also have direct integration-test consumers. Internal
+purchase callers are tests/P0/link-writer fixtures; no other production entry found.
+
+Permanent identity: financialReceipts/SHA256(JSON([tenantId,key])), shared across
+purchase, bulk_purchase, diamond_purchase. Binding SHA256(JSON([2,actorId,tenantId,
+operation,payloadArray])) uses fixed-order arrays of service, actual wallet/target,
+quantity and beneficiary label (bulk), or Free Fire target (diamond). Price, amount,
+commission, email and client claims are NOT payload authority. Single uses the fresh
+transactional promotionalPrice||price; bulk retains wholesalePrice||rounded base
+discount, now reading commission from the transactional reseller document. No debit
+formula/role change. Invalid/negative prices cannot credit a wallet via purchase;
+zero remains valid, notably commission100 allowed by createReseller (admin.js).
+
+Key protocol fin2_ reserves a new domain. Older keys, including absent/expired caches,
+fail closed with IDEMPOTENCY_LEGACY_UNVERIFIABLE: absence after TTL cannot prove a
+previous purchase did not commit. A reserved key with an old cache is also rejected.
+Unbound existing diamond order is not promoted. No history/backfill/migration job.
+Generic cache cannot execute/replay fin2_ keys. Existing generic create/code6/poll30
+behavior remains for its diagnostic contract; it has no production financial caller.
+HTTP purchases require a valid key; trusted internal no-key callers get a fresh
+server key and a receipt, without transport-retry semantics for that invocation.
+
+Read receipt before catalog/stock discovery for replay, AND in the financial
+transaction. New receipt is create-only with debit, assignment, counters, purchase
+and ledger. No completed status exists before commit. A separate transport lease
+in idempotency uses atomic create (only gRPC6 loses), binding+owner and30s expiry;
+losers poll receipt before sleeping, <=30 sleeps of1s plus I/O. Expired/missing
+leases can be replaced only with transactional comparison and a fresh receipt
+read; a paused owner resuming cannot bypass receipt uniqueness. Owner-checked
+cleanup is best-effort and cannot fail committed success or delete a newer lease.
+This restores low contention without making cache TTL/deletion financial authority.
+SDK retries are bounded; abort writes nothing, ambiguous commit retries read the
+same permanent receipt. Receipt has NO expiresAt/TTL, raw key, credential or PIN;
+stores binding, actor, tenant, operation, committed financial result and allocation
+IDs only. Existing rules implicitly deny this unlisted collection to ALL clients,
+including superadmin; explicit real-rule tests verify get/list/create/update/delete.
+
+Replay returns committed price/balance even after catalog repricing/cache deletion.
+Membership is rechecked. Credentials are reconstructed only after purchase owner,
+tenant/service and current account/profile soldTo+purchaseId checks, in a read-only
+transaction. Reassignment denies credential delivery without new finance. Link tokens
+come from the purchase if postcommit delivery persisted them. Failed links/notices
+do not delete receipts; retries recover financial success, do not rerun external
+delivery. This is not exactly-once for providers, nor an outbox/delivery recovery
+feature. Missing links remain recoverable via the existing owned link endpoint.
+
+Bulk rechecks reseller existence, tenant/isActive, context uid/role/tenant and any
+contradictory users role/tenant assignment in every transaction attempt, including
+replay. Reseller wallet is the existing server-only authority; no new requirement
+for missing legacy users fields. Fresh service tenant/active/type, prices, balance,
+account/profile optional tenant and assignment availability are checked before writes.
+Path-scoped inventory proves service/profile parentage; per-parent selection counts
+cannot exceed fresh availableProfiles. Discovery is advisory, capped at200 candidates
+(<=400 allocation reads); qty<=50, <=104 document writes (50 profiles+50 parents+
+wallet+purchase+ledger+receipt), <=50 increment transforms. Single discovery
+<=40 parents*5 profiles. Suspended/expired/inactive parents cannot supply profiles.
+Firestore size/time limits can still reject atomically; no claim of maximum-size
+payload acceptance. All reads precede writes. Auth token verification remains an
+external prerequisite, not atomic with Firestore or a new current-Auth revocation
+policy. No rules opened, admin load semantics or historical production data changed.
+
+SPA adapters persist outstanding intents in sessionStorage scoped by actual Auth
+uid, endpoint, tenant, service, quantity/beneficiary/Free Fire target. Rejection or
+ambiguous response preserves key across retry/remount; confirmed response clears it.
+Storage failure before send fails closed; cleanup failure cannot turn confirmed
+success into failed purchase. Clearing browser storage/new tabs cannot recover an
+unknown old intent; user-visible new submissions use new keys and may buy again.
+Local durability is per request identity, not deduplication of independent purchases.
+No visual/request-field change at component callers; adapters attach fin2_ keys.
+
+Release must coordinate API/SPA protocol cutover: old clients without a key/with
+old keys fail closed. Product decision for manual legacy reconciliation remains
+separate; do not mint a replacement key automatically for an ambiguous old request.
+
 ### Postcommit local follow-up — inventory, peers and purchase contention
 
 Final review hardening: pin the already-committed inventory at966d00d as the

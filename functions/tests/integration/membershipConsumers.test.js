@@ -20,7 +20,7 @@ const { sendTelegramAdminNotification } = require('../../telegram');
 
 describe('Authoritative membership consumers', () => {
   let uid, tenantId, other, serviceId, diamondId, context, email;
-  const payload = () => ({ tenantId, serviceId, freeFireId: '123456789', idempotencyKey: randomUUID() });
+  const payload = () => ({ tenantId, serviceId, freeFireId: '123456789', idempotencyKey: `fin2_${randomUUID()}` });
   const operations = {
     purchase: () => processPurchase(payload(), context),
     diamond: () => createDiamondOrder({ ...payload(), serviceId: diamondId }, context),

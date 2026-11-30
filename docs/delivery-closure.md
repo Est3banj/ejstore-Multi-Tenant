@@ -1,5 +1,83 @@
 # Cierre de entrega local — 2026-11-30
 
+## BLOQUE1 — fuente congelada, GO solicitar commit / release NO-GO
+
+Delta vigente26 modify,0 add/delete contra b3f32ca; lista autoritativa en review.json
+financialFollowup.exactDeltaPaths. Revisión24 iniciales + recargas/test por defecto
+reproducido. P1 emulator-only invalidation corregido y P2 guard de tenant del perfil
+en replay corregido con red/green. Dirigidos recargas119/119 + financieras171/171,
+cero skip/todo, log tool_22e87b843001FpK20c7NKI14Jx. No timeout aumentado.
+
+El agotamiento inyectado inicialmente excedió5s por backoff aleatorio del SDK; sólo
+ese fixture pone demora de backoff0, conservando runner real/cinco intentos y deadline5s.
+Concurrencia natural usa SDK/backoff normales; no se ofrece garantía universal no-flaky.
+Release NO-GO: históricos/cutover fin2_, artefactos/procedencia, E2E dominio/preflight.
+Build futuro exige autorización propia, fuente congelada, entorno público y receta
+verificados; deploy requiere autorización separada. Sin Git ni producción.
+
+Gate integral final exit0, una corrida tras las correcciones:
+`npm exec --offline --package=node@22 -- npm run validate:vercel`.
+Backend18/546, API5/75, raíz53/510, P080, reglas20/31/14, contratos221,
+handlers29/runtime23/events5, histórico14+32, lint global/seleccionado40, tipos y
+checker PASS. Log tool_22e8b1f46001y0dZMw9OwIePcZ, SHA256
+38089a1cc56e15eae8a1a19e102e8ed8a0e961f5809ef3c9dfc28994cccff20e.
+68 preservados y events intactos,528 restantes byte-exactos de543 previos (15
+explícitamente ampliados),8 pares manifest/lock iguales. Auditoría final externa
+block1-final-audit.json hashes26 completos/patches HEAD y agregado sin ciclo;
+inventario hashes25 más su entrada sin selfhash. Selección26 es independiente de
+la propuesta histórica amplia del inventario. Runtime/tests no cambiaron después
+del gate; sólo cierre documental/inventario. HEAD b3f32ca e índice vacío.
+**BLOQUE1 listo para autorización Git selectiva de26 rutas; no ejecutada.**
+
+## Bloque financiero durable — GO técnico LOCAL sobre b3f32ca / release NO-GO
+
+**Gate integral FINAL exit0**, Node22.23.5/Java24/emulador1.20.4:
+`npm exec --offline --package=node@22 -- npm run validate:vercel`.
+Backend18/540, API5/75, raíz53/510, P080; reglas20/31/14, contratos221,
+handlers29/runtime23/events5, histórico14+32, checker y lint global/seleccionado40
+sin errores/warnings, typechecks PASS. Log `tool_22e76f6dd001o46t5k9n0IzUZ9`, SHA256
+`62dffb01cf66c157e79bf8a7aeaee0523bee0d724768df38a3896f49e2281a82`.
+Es working tree con dependencias locales, NO nueva instalación limpia ni HEAD.
+
+Selección24 modify,0 add/delete en review.json financialFollowup. Auditoría local
+SHA256:68 preservados intactos; de las543 rutas antes no seleccionadas,13 pasan
+explícitamente al alcance y530 siguen byte-exactas; otras7 del bloque previo que
+no se modifican también intactas. Events y8 pares manifest/lock sin cambios.
+Índice vacío, HEAD preservado; no stage/commit/push/build/deploy. Evidencia final
+en apply-progress y auditoría temporal financial-durable-audit.json, sin copiar
+contenido de excluidos. Tras el gate sólo se actualizan docs/inventario/evidencia.
+
+**Límite de verificación conservado:** hubo tres fallos gRPC3 en la prueba concurrente
+de recargas no modificada; el verde final NO los repara. También hubo timeout de
+compras sin lease (corregido, seis muestras finales1072–1105ms y bulk1089ms), contador
+membership19→20 y fixtures Auth de diamantes corregidos. Fallos/logs completos en
+apply-progress. No se subieron timeouts ni se aceptaron skips/todo.
+
+HEAD de partida `b3f32ca0a847ae1de40d1618cd77a0e130d27ead`; índice vacío.
+Este bloque supersede las limitaciones de cache financiera/bulk de los encabezados
+históricos siguientes para solicitudes nuevas `fin2_`. Diseño detallado en
+`openspec/changes/migracion-functions-vercel/design.md` → Financial durability.
+
+Recibo permanente backend-only, binding actor/tenant/operación/payload y resultado
+financiero mínimo, SIN secretos/TTL. Commit único con saldo/stock/compra/ledger.
+Replay valida ownership/asignación antes de entregar credenciales. Cache24h deja
+de ser autoridad financiera; compras/diamantes ya no usan withIdempotency genérico.
+Bulk revalida tenant/activo/servicio/autoridad/contadores dentro de transacción.
+Claves pendientes estables en adapters SPA; API requiere clave. Legacy sin prueba
+del binding/resultado falla cerrado, sin convertir historial ni elegir backfill.
+
+Evidencia parcial ejecutada Node22: backend inicial508/508; ampliado534/534,
+18 suites sin skips/todo; frontend focal24/24, typecheck frontend/backend y lint
+global PASS. Pruebas HTTP/Auth/Firestore reales con externos sustituidos incluyen
+409 exacto, cache TTL/deletion, precio cambiado, UID/operación/servicio/beneficiario,
+postcommit links/avisos/respuesta perdida, rollback recibo y revocación bulk.
+Este historial parcial queda supersedido por el gate final540 del encabezado.
+
+Release sigue NO-GO: cutover API/SPA debe contemplar clientes viejos que serán
+rechazados; E2E dominio, artefactos/procedencia, preflight y política histórica
+siguen separados. Sin stage/commit/push/build/deploy ni producción. Firebase
+Auth/Firestore + compute Vercel; sin requisito de billing Functions.
+
 ## Revisión final del delta técnico — GO commit local, pendiente autorización
 
 Revisión contra `966d00dbd15bb9694e6f17401d3a360c30636598`: **18 rutas exactas,

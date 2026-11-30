@@ -1,5 +1,134 @@
 # Apply Progress — migracion-functions-vercel
 
+## Bloque financiero durable — 2026-11-30, LOCAL sobre b3f32ca
+
+Skill sdd-apply inline (sin Task/Engram disponibles), registry/AGENTS/planes/design/
+closure/review leídos antes de implementación. No stage/commit/push/build/deploy.
+HEAD esperado verificado e índice vacío, cache/untracked previos preservados.
+
+Trazados todos los callers de idempotencyService: compras single/bulk y diamantes
+eran los únicos runtime withIdempotency; wompi/recharges validan formato solamente.
+SPA single/bulk no mandaban clave; diamond sí. Adapters ahora persisten intenciones
+fin2_ por uid/tenant/endpoint/servicio/cantidad/beneficiario. API exige key; legacy
+no demostrable falla cerrado. Tests internos sin transporte pueden omitir key y
+obtienen recibo de invocación único; no se promete replay para esa omisión interna.
+
+Implementado recibo permanente shared namespace, binding canónico y conflicto409,
+en la transacción de compra/stock/saldo/ledger. Replay mínimo sin secretos, hydrate
+exclusivamente con compra propia y asignación vigente. No TTL sobre recibo financiero,
+ni resultado completado antes de negocio. Generic polling
+acotado preservado, sin callers financieros. Bulk valida documentos frescos y
+cuenta selecciones por padre; comisión del wallet server, sin precio cliente.
+Ver diseño actual para límites de lecturas/escrituras y compatibilidad legacy.
+
+Verificaciones previas al cierre integral:
+- `npm exec --offline --package=node@22 -- node tests/security-rules/run-backend.mjs`
+  primera18/508 PASS, luego18/534 PASS, cero skips/todo. Logs herramientas
+  tool_22e4e8e4e001OPsJ1aeUHHYZJz y tool_22e55f7f6001aF9qJ7pojttkQ4.
+- `npm exec --offline --package=node@22 -- npm run test:run -- src/services/__tests__/serverWrites.test.ts src/test/PurchaseBalanceSync.test.tsx`
+  2 archivos24/24 PASS; typecheck root/functions y lint global exit0.
+- Aún por ejecutar: gate fuente integral con tests extra de padres inactivos,
+  preservación68/otros no seleccionados, inventario y revisión final de delta.
+
+Primera pasada integral: exit1 en backend,535/536; único fallo `recharges / concurrent
+creates with the SAME idempotencyKey`, gRPC3 `Transaction is invalid or closed.`,
+sin timeout/aserción relajada. Compras pasó sus regresiones. Log completo
+tool_22e5b4c2c001YOmM9M4rlSPDNi (líneas942–957 con traza). Recargas no se modificó;
+no se atribuye causalidad ni solución por repetición. Gate se repite completo tras
+reforzar comparación tenant en la transacción read-only de replay y cantidad bool.
+
+Segunda integral exit1,536/537: timeout5000ms en `purchases / same-key contention
+sample1` (tool_22e5f8c29001508kth2JI3QiIC, líneas1082+). El recibo transaccional
+por sí solo conserva finanzas, pero reintroduce read-lock upgrade bajo contención.
+Corregido con lease de transporte create/code6, owner+binding y30s de vencimiento,
+poll acotado y takeover transaccional de lease vencida/ausente. Cleanup compare-owner
+best-effort no cambia resultado confirmado. Pruebas nuevas de orphan expirado y
+cleanup fallido; recibo permanente sigue dentro del commit, sin TTL. No se suben
+deadlines ni se relajan aserciones. Ver diseño para carrera con dueño pausado.
+
+Tercera integral: backend539/539, P080 y membership20/20 PASS, pero exit1 del
+harness: manual-validation esperaba19 al incorporar el caso deny-all de recibos.
+Se actualiza sólo ese contador exacto a20, conservando cero skips/todo. La fixture
+de public-links usa Timestamp SDK también para fromMillis de la lease y tx.delete;
+no stub de autoridad ni de finanzas. Log tool_22e646ce0001BNuaiRzfHnr0Nx.
+
+Frontend completo anticipado:505/510, cinco fallos en DiamondPurchaseFlow/FFVerify
+porque las fixtures sólo simulaban authStore y no Auth.currentUser, ahora requerido
+para scope de intención. Se agregan sesiones Auth sintéticas coherentes y limpieza
+de storage entre casos, sin mockear el adapter ni relajar expectativas. Public-links
+aislado15/15 PASS con servicios reales sobre DB sintética. Log
+tool_22e6857d7001m99d1UB0g8VJ1u. Unidad de selección actual24 modify.
+
+Cuarta integral exit1,538/539: reaparece exactamente el gRPC3 de recargas, mismo
+caso no modificado (tool_22e69adca0016IvKHNeKoY7qGA, líneas943–945); compras/leases
+vuelven a pasar. Se conserva como intermitencia independiente, no reparada por este
+bloque. Verificación de todos los gates restantes ejecutada explícita y completa:
+`npm exec --offline --package=node@22 -- node tests/security-rules/manual-validation.mjs membership candidate recharges handlers frontend runtime events readiness`
+exit0 (tool_22e6ca42c001slK4SL2JwrEkql); raíz53/510 PASS después de corregir fixtures.
+Se intenta una última integral con estos bytes; no se presenta ensamblaje de tramos
+como una corrida integral exit0 ni se modifica recargas para silenciarla.
+
+Quinta integral exit0 completa (tool_22e6e1876001fy3gFxJ57JCH9c): backend539,
+API75, P080, reglas20/31/14, contratos221, handlers29/runtime23/events5, raíz510,
+lint/typechecks/checkers PASS. Revisión final de política detecta que comisión100
+es válida en createReseller: guard de precio no debe rechazar mayorista cero.
+Se conserva cero (sólo negativo/no finito/tipo inválido se rechaza), con regresión
+de saldo/stock/ledger/recibo/replay de comisión100. Requiere pasada integral final
+sobre ese ajuste; el verde539 no se atribuye a los bytes siguientes.
+
+### Cierre final efectivo — fuente local, no HEAD/release
+
+Sobre precio0: primera integral539/540 exit1 por el MISMO gRPC3 de recargas
+(tool_22e735970001ebfJeOmYaRBn5I líneas941–943). Compras incluida comisión100 PASS.
+Repetición sin editar código: **integral exit0**, backend18/540, API5/75, raíz53/510,
+P080; membership20/candidate31/recharge-rules14, handlers29/contratos221/runtime23/
+events5, histórico14+32 y checker de inventario PASS, lint global y seleccionado40
+sin errores/warnings, typecheck root/backend. Node22.23.5, Java24, JAR1.20.4.
+Comando exacto `npm exec --offline --package=node@22 -- npm run validate:vercel`.
+Log final tool_22e76f6dd001o46t5k9n0IzUZ9, SHA256
+62dffb01cf66c157e79bf8a7aeaee0523bee0d724768df38a3896f49e2281a82.
+No skips/todo en selectores validados. Same-key6 muestras1072–1105ms; bulk1089ms,
+con deadline original5000ms. No se certifica no-flaky universal; las TRES fallas
+de recargas de esta sesión siguen sin arreglo, sin mutar código/tests de recargas.
+
+Auditoría temporal `financial-durable-audit.py/json`: HEAD b3f32ca completo e índice0;
+24 modify exactos,0 add/delete, cache previa excluida.68 preservados/events byte-exactos;
+543 antes no seleccionados ahora13 ampliados explícitamente+530 intactos; otras7
+rutas seleccionadas en bloque anterior e intactas;8 pares manifest/lock iguales a
+HEAD. La lista24 en review.json es la unidad nueva, no la propuesta global del
+inventario contra b463d89 ni los18 del bloque anterior. Hashes completos/diffs en
+inventario y hashes de los24 bytes en auditoría externa, sin selfhash/ciclos.
+Tras el gate se agregan sólo estas anotaciones/estado tasks/review/inventario;
+se repiten inventario --check/auditoría/diff --check, no suites por docs solamente.
+
+**GO técnico local para este bloque; release NO-GO.** No stage/commit/push/build/
+deploy, entornos remotos, secretos reales ni notificaciones reales. Firebase
+Auth/Firestore y compute Vercel; events independiente, no billing Functions requerido.
+Próximo paso finito: revisar24 hunks/selección y solicitar Git por separado; investigar
+gRPC3 de recargas antes de acreditar estabilidad. Cutover API/SPA fin2_, artefactos/
+procedencia, E2E dominio/preflight y reconciliación histórica requieren otras etapas.
+
+### Resumen de sesión — sin Engram disponible
+
+- Goal: cerrar idempotencia permanente de compras y autoridad bulk transaccional.
+- Instructions: local, preservar excluidos/events/índice/HEAD; sin Git mutante/build/deploy.
+- Discoveries: single/bulk SPA omitían claves; diamantes compartía cache sin binding;
+  recibo sin lease conserva finanzas pero reintroduce contención; comisión100 permite
+  mayorista0; recargas conserva gRPC3 intermitente del emulador.
+- Accomplished: recibo permanente shared namespace actor/tenant/operación/payload,
+  saldo/stock/compra/ledger atómicos, replay con ownership, lease recuperable y cleanup
+  no financiero, bulk fresco y acotado; adapters con intención persistente; legacy
+  fail-closed; regresiones reales ampliadas e integral540/75/510 exit0.
+- Next: revisión24, estabilidad recargas, autorización Git/cutover/release separadas.
+- Relevant files: idempotencyService/purchaseService/inventoryService; purchases/
+  diamondOrders; marketplace adapter y sus tests; purchases/diamond/membershipConsumers
+  integration; P0 purchases; membership/public-links/manual-validation; closure/review/
+  selection y design/tasks/apply-progress de migración.
+
+No se presenta esta evidencia como proveniente de HEAD ni de instalación limpia
+nueva: usa dependencias locales existentes y emuladores demo/loopback, sin env
+secretos ni proveedores reales. Tests financian fixtures sintéticas, no producción.
+
 ## Revisión final del delta técnico — 2026-11-30
 
 **GO commit local pendiente autorización; release NO-GO.** HEAD966d00d e índice
@@ -2383,3 +2512,82 @@ b463d89/índice vacío/events intacto; sin stage/commit/push/build/deploy, remot
 backfill. T8.9 y release NO-GO no cambian. Sin Task/Engram disponibles; resumen en
 review. Próximo paso finito: decidir alcance Cypress36 y selección exacta para una
 autorización posterior de commit local, con release separado.
+# BLOQUE1 — revisión final y diagnóstico de recargas · 2026-11-30
+
+HEAD b3f32ca0a847ae1de40d1618cd77a0e130d27ead, índice vacío. Sin Task ni
+Engram disponibles en esta sesión; fases skill inline, evidencia en docs existentes.
+Sin stage/commit/push/build/deploy, actualización de paquetes ni llamadas producción.
+
+## Reproducción y controles
+
+1. `npm exec --offline --package=node@22 -- node tests/security-rules/run-backend.mjs --recharges`
+   primera corrida exit1,114/115,3 suites; SAME key concurrent create falla9273ms
+   gRPC3 exacto; log `tool_22e82ffcc001DTRyLEOF2SvcDa`. Comparado con las trazas
+   previas tool_22e5b4c2c001YOmM9M4rlSPDNi/tool_22e69adca0016IvKHNeKoY7qGA/
+   tool_22e735970001ebfJeOmYaRBn5I: mismo caso/error. SDK instalado
+   @google-cloud/firestore build/src/transaction.js:582–604 no considera retryable
+   esta variante de code3, sólo message `/transaction has expired/`.
+2. Mismo comando con controles inyectados ANTES del fix: exit1,117/119; once y
+   exhausted rojos, unrelated/no-emulator verdes (`tool_22e847a8f001X0uhn0WdI6FfTm`).
+   Concurrencia natural verde en esta muestra NO deshace el fallo anterior.
+3. Fix local functions/recharges.js replica patrón admin.js en callback CREATE:
+   emulator host+numeric3+details exactos→10; producción propaga original, SDK
+   reintenta callback como máximo5 veces. No retry handlers/avisos/acreditaciones.
+4. Primer control tras fix:118/119, timeout5s sólo nuevo exhausted por backoff SDK
+   aleatorio (`tool_22e869d4f001zCO8oQBkHClNPl`). No se sube deadline: fixture de
+   agotamiento configura únicamente tx._backoff initialDelayMs/currentBaseMs0,
+   preserva runner real y cinco intentos. No es evidencia de latencia de producción.
+5. Revisión replay: control perfil foreign tenant rojo,169/170 financieras
+   (`tool_22e85d21e001N5HmQ1afoDET6L`); antes entregaba credencial bajo metadatos
+   de servidor contradictorios. Guard assignment.tenantId corrige sin débito nuevo.
+   Runner externo reutiliza literalmente run-backend con root absoluto y suites
+   purchases|idempotency|diamondOrders|membershipConsumers, mismos emuladores,
+   loopback-only, JSON no-skips y límites. Primer arranque del runner falló antes
+   de emuladores por reemplazo incorrecto del root; corregido sólo scratch runner.
+6. Dirigidos finales, exit0 ambos:
+   `npm exec --offline --package=node@22 -- node tests/security-rules/run-backend.mjs --recharges && npm exec --offline --package=node@22 -- node /var/folders/zq/6h6qz_616b371m8v3q93wklh0000gn/T/opencode/block1-purchases-runner.mjs`
+   recargas3/119, financieras4/171, cero skip/todo. Log
+   `tool_22e87b843001FpK20c7NKI14Jx`; controles once860ms/unrelated48/no-emulator41/
+   exhausted43, SAME key2912ms. Lease takeover185ms: viejo NO borra nuevo claim;
+   recibo único, mismo ID, saldo42000/ledger8000/stock1; perfil tenant replay96ms.
+
+## Alcance revisado
+
+24 rutas iniciales revisadas por diff/callers/guards/tests/docs. Recibos create-only
+atómicos sin TTL/secretos; binding shared actor+tenant+operation+payload; legacy
+fail-closed sin backfill. Bulk revalida autoridad/stock/precio transaccional;100%
+comisión0 preservado. Replays credenciales sólo owner+assignment+tenant. SPA keys
+persistidas por intención, retry/remount conserva, storage pre-send fail-closed.
+Races/cleanup comprobados con takeover controlado, además de fault injection de
+recibo/ledger/postcommit y concurrencia natural. Admin requestId shared/permanent
+ledger y cross-role authorization conservan pruebas del gate integral.
+
+Selección26 modify,0 altas/bajas:24 iniciales + functions/recharges.js y su test.
+Estado antes del gate integral final: dirigidos PASS; release NO-GO separado.
+
+## Cierre final BLOQUE1
+
+`npm exec --offline --package=node@22 -- npm run validate:vercel` exit0 en la primera
+pasada integral tras correcciones. Node22.23.5, Java24, emulador1.20.4 y dependencias
+locales existentes. Backend18/546, API5/75, raíz53/510, P080, reglas20/31/14,
+contratos221, handlers29/runtime23/events5, histórico14+32, lint global y
+seleccionado40 sin errores/warnings, typechecks y checker PASS. Log
+tool_22e8b1f46001y0dZMw9OwIePcZ, SHA256
+38089a1cc56e15eae8a1a19e102e8ed8a0e961f5809ef3c9dfc28994cccff20e.
+Incluye los controles admin requestId cross-wallet/cross-role, ledger permanente,
+12 muestras de4 montos conflictivos y agotamiento; no se cambió admin.
+
+Auditoría `python3 /var/folders/zq/6h6qz_616b371m8v3q93wklh0000gn/T/opencode/block1-final-audit.py`:
+HEAD exacto e índice vacío,26 modify/0 add/delete excluyendo cache preservada,
+68 excluidos/events intactos,8 pares package/lock HEAD iguales,528 no seleccionados
+byte-exactos (15 de543 pasaron explícitamente a scope). Comprueba fuentes/tests
+contra snapshot pre-gate y hashes del inventario; escribe block1-final-audit.json
+con26 hashes completos +26 hashes de patch HEAD + agregado sorted [path,sha256]
+y hashes logs. Ningún contenido excluido copiado. Hash agregado final se entrega
+fuera de los archivos hasheados para evitar ciclos. Inventario generado/check y
+`git diff --check` como último control tras docs, sin repetir gate de runtime.
+
+**GO fuente congelada para solicitar autorización Git de esas26 rutas.** NO-GO
+release: política histórica/cutover fin2_, build/artefactos/procedencia, dominio E2E
+y preflight destino/autorización separados. No build/install nuevo/deploy/producción,
+sin backfill/config target elegidos ni certificación histórica/external exactly-once.

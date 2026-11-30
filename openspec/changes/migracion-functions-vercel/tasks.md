@@ -1,5 +1,29 @@
 # Tasks: Migración Functions → Vercel (migracion-functions-vercel)
 
+## BLOQUE1 — congelar fuente, sin funcionalidades nuevas
+
+- [x] Revisar24 rutas financieras iniciales: atomicidad/binding/credenciales/legacy,
+  lifecycle SPA, lease expiry/receipt race/cleanup; guard perfil tenant red/green.
+- [x] Reproducir recargas gRPC3 naturalmente, contrastar SDK y aplicar patrón exacto
+  emulator-only dentro callback create; negativos/error ajeno/no emulator/agotamiento.
+- [x] Dirigidos3/119 +4/171 sin skips/todo; lease viejo/nuevo y saldos/ledger exactos.
+- [x] Gate integral final exit0 backend546/API75/front510/P080, hashes/preservación
+  y GO solicitar commit de26 modify contra b3f32ca; release NO-GO separado.
+- [ ] Autorización específica Git; build/artefactos/E2E/preflight/release separados.
+
+## Bloque financiero durable autorizado — 2026-11-30
+
+- [x] Rastrear callers runtime/internos, cache compartida y contratos de claves SPA/API.
+- [x] Recibo permanente actor/tenant/operación/payload, atómico con finanzas; conflictos
+  exactos409, replay sin secretos persistidos y comprobación de asignación vigente.
+- [x] Revalidar bulk tenant/activo/autoridad/servicio/stock/precio dentro de transacción;
+  limitar selección y conservar read-all-before-write, precios/débito y cargas admin.
+- [x] Claves fin2_ estables en adapters SPA, legacy fail-closed sin promover historial.
+- [x] Ejecutar regresiones nuevas y gate fuente integral Node22 sin builds; registrar
+  fallos/resultados, selección exacta y preservación de exclusiones/events.
+- [ ] Release separado: cutover compatible API/SPA, reconciliación legacy, artefactos,
+  E2E dominio/preflight y autorización Git/build/deploy independientes.
+
 ## Bloque técnico postcommit autorizado · 2026-11-30
 
 - [x] Fijar checker a base registrada, integridad/hunks y scope explícito; fixtures

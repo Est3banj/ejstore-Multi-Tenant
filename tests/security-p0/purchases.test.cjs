@@ -5,7 +5,9 @@ const { randomUUID } = require('node:crypto');
 const fixture = require('./boundaries.cjs');
 const { db } = fixture;
 const service = require('../../functions/services/purchaseService');
-const handlers = require('../../functions/purchases');
+const rawHandlers = require('../../functions/purchases');
+const handlers = Object.fromEntries(Object.entries(rawHandlers).map(([name, handler]) => [name,
+  (data, context) => handler({ idempotencyKey: `fin2_${randomUUID()}`, ...data }, context)]));
 let tenantId, serviceId, customerId, foreignServiceId, foreignAccount;
 beforeEach(async () => {
   tenantId = randomUUID();

@@ -847,6 +847,42 @@ describe('Recharges Integration Tests', () => {
       return snap.docs;
     }
 
+    test.each(['once', 'unrelated', 'no-emulator', 'exhausted'])('transaction invalidation control: %s', async mode => {
+      const run = db.runTransaction.bind(db);
+      const host = process.env.FIRESTORE_EMULATOR_HOST;
+      const error = Object.assign(new Error('3 INVALID_ARGUMENT: Transaction is invalid or closed.'), {
+        code: 3, details: mode === 'unrelated' ? 'Invalid field' : 'Transaction is invalid or closed.',
+      });
+      let attempts = 0;
+      const spy = jest.spyOn(db, 'runTransaction').mockImplementationOnce(callback => run(async tx => {
+        attempts++;
+        // Fault-injection exhaustion tests the real SDK's attempt bound, not
+        // randomized wall-clock backoff. Keep the existing 5s test deadline.
+        if (mode === 'exhausted') { tx._backoff.initialDelayMs = 0; tx._backoff.currentBaseMs = 0; }
+        if (mode !== 'once' || attempts === 1) {
+          const get = tx.get;
+          tx.get = async () => {
+            tx.get = get;
+            if (mode === 'no-emulator') delete process.env.FIRESTORE_EMULATOR_HOST;
+            throw error;
+          };
+        }
+        return callback(tx);
+      }));
+      try {
+        const request = createRechargeRequest({ ...basePayload(), idempotencyKey: 'invalidation-control-key' }, customerContext());
+        if (mode === 'once') await expect(request).resolves.toMatchObject({ success: true });
+        else if (mode === 'exhausted') await expect(request).rejects.toMatchObject({ code: 10, cause: error });
+        else await expect(request).rejects.toBe(error);
+      } finally { process.env.FIRESTORE_EMULATOR_HOST = host; spy.mockRestore(); }
+      expect(attempts).toBe(mode === 'once' ? 2 : mode === 'exhausted' ? 5 : 1);
+      expect((await ownRechargeDocs()).length).toBe(mode === 'once' ? 1 : 0);
+      expect((await db.collection('recharge_locks').doc(customerId).get()).exists).toBe(mode === 'once');
+      expect(notifyNewRechargeOnce).toHaveBeenCalledTimes(mode === 'once' ? 1 : 0);
+      expect((await db.collection('customers').doc(customerId).get()).data().balance).toBe(10000);
+      expect((await db.collection('balanceTransactions').where('customerId', '==', customerId).get()).size).toBe(0);
+    });
+
     test('post-write notification failure preserves success; pending replay retries notice without another recharge', async () => {
       notifyNewRechargeOnce.mockRejectedValueOnce(new Error('delivery store down'));
       const first = await createRechargeRequest(basePayload(), customerContext());
