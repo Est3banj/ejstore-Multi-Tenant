@@ -7,6 +7,7 @@ const { validateIdempotencyKey } = require('./services/idempotencyService');
 const { API_BASES, CONFIG_FIELDS, hash, validId, configError, completeConfig, verifyEvent, checkoutUrl, widgetConfig } = require('./services/wompiProtocol');
 const { settleRechargeTransaction, isValidRechargeAmount, parseRechargeAmount } = require('./recharges');
 const { normalizePolicies, calculateQuote, intentQuote } = require('./services/wompiFees');
+const { requireCustomerTenant, assertTenantScope } = require('./services/customerMembership');
 
 const fail = () => new HttpsError('failed-precondition', 'Wompi no está disponible para esta cuenta o configuración');
 const privateRef = tenantId => db.collection('tenants').doc(tenantId).collection('secrets').doc('wompi');
@@ -30,11 +31,16 @@ async function adminTenant(data, context) {
 
 async function owner(context) {
   const identity = await actor(context);
-  // Claims are server-maintained. A customer document or a URL alone is not
-  // sufficient: existing legacy rules let customers edit their tenantId.
-  if (!validId(identity.tenantId)) throw fail();
   const collection = identity.role === 'reseller' ? 'resellers' : 'customers';
-  if (!['client', 'customer', 'reseller'].includes(identity.role)) throw fail();
+  if (![null, 'client', 'customer', 'reseller'].includes(identity.role)) throw fail();
+  if (collection === 'customers') {
+    const tenantId = await requireCustomerTenant(identity.uid);
+    assertTenantScope(context, tenantId, identity.tenantId || undefined);
+    identity.tenantId = tenantId;
+  } else {
+    assertTenantScope(context, identity.tenantId);
+  }
+  if (!validId(identity.tenantId)) throw fail();
   const snap = await db.collection(collection).doc(identity.uid).get();
   if (!snap.exists || snap.data().tenantId !== identity.tenantId || snap.data().isActive === false) throw fail();
   return { ...identity, collection, profile: snap.data() };
@@ -152,6 +158,9 @@ async function createWompiCheckout(data, context) {
     .orderBy('createdAt', 'desc').limit(50).get();
   const hasPending = history.docs.some(doc => doc.data().status === 'pending');
   const result = await db.runTransaction(async transaction => {
+    if (identity.collection === 'customers') {
+      assertTenantScope(context, await requireCustomerTenant(identity.uid, transaction), identity.tenantId);
+    }
     // Read the shared owner lock before the request that this commit writes.
     // A reader holding the request while waiting for a committing lock creates
     // a read/write lock inversion. Keep the same order across contenders.

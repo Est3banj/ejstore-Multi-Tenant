@@ -44,6 +44,18 @@ const RouletteSettings = () => {
       alert('Error: No se detectó el ID de la tienda. Asegúrate de estar logueado.');
       return;
     }
+    if (!Number.isSafeInteger(pricePerSpin) || pricePerSpin < 0) {
+      alert('El precio por giro debe ser un número entero mayor o igual a 0');
+      return;
+    }
+    if (!Number.isInteger(spinsForFreeSpin) || spinsForFreeSpin < 1) {
+      alert('Los giros para giro gratis deben ser un número entero mayor o igual a 1');
+      return;
+    }
+    if (prizes.some((p) => !Number.isFinite(p.probability) || p.probability < 0)) {
+      alert('Las probabilidades deben ser números mayores o iguales a 0');
+      return;
+    }
     setSaving(true);
     try {
       await saveRouletteConfig({
@@ -55,9 +67,9 @@ const RouletteSettings = () => {
       });
       
       alert('✅ Configuración guardada correctamente en Firestore!');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error saving roulette config:', error);
-      alert('Error al guardar la configuración: ' + (error?.message || 'Error desconocido'));
+      alert('Error al guardar la configuración: ' + (error instanceof Error ? error.message : 'Error desconocido'));
     } finally {
       setSaving(false);
     }
@@ -73,7 +85,7 @@ const RouletteSettings = () => {
   };
 
   // Actualizar un premio
-  const updatePrize = (id: string, field: keyof RoulettePrize, value: any) => {
+  const updatePrize = <K extends keyof RoulettePrize>(id: string, field: K, value: RoulettePrize[K]) => {
     setPrizes(prizes.map(p => 
       p.id === id ? { ...p, [field]: value } : p
     ));

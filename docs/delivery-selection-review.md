@@ -1,0 +1,523 @@
+# Revisión de selección antes de versionar — 2026-11-30
+
+## Cierre vigente R6 — selección exacta de cambios
+
+Este bloque supersede las menciones de HOLD/condicional Cypress de los registros
+anteriores, que se conservan abajo. **R6 resuelto:** las34 rutas Cypress se excluyen
+del commit y se preservan intactas en disco como archivo histórico incompleto.
+Root package/lock se incluyen juntos; se retira la dependencia Cypress y los tres
+aliases open/staging/production sólo imprimen el aviso frozen. No crean usuarios,
+no abren navegador ni derivan un destino remoto desde FIREBASE_PROJECT_ID.
+`test:e2e` mantiene Playwright fail-closed; `diagnostic:e2e:frozen` es informativo.
+
+Motivo verificado:7 specs,26 fixtures y config sin supportFile; faltan fixtures de
+login/register/admin/public-account y el comando attachFile/plugin. Intercepts viejos
+no garantizan interceptar Firebase Auth/API actuales. Incluir34 como diagnóstico
+ejecutable exigiría reparar ese contrato y mantener Cypress13.17.0 y su instalación
+binaria. Excluirlos y retirar tooling activo es menor alcance y reversible. No se
+sanitizan ni borran fixtures del usuario; tampoco se los aprueba para publicación.
+
+### Unidad propuesta
+
+- Inventario553:155 ya en base,341 cambios candidatos,57 excluidos,**0 HOLD**.
+- **342 rutas de commit propuestas:**341 candidatas + el propio
+  `docs/delivery-selection.json`, antes omitido por su filtro autorreferencial.
+- Lista exacta: `delivery-selection.json` → **`proposedCommit.paths`** (path,
+  add/modify/delete y SHA256 de bytes para archivos no eliminados). `entries`
+  conserva motivo por ruta, exclusiones y presencia en base. El propio manifiesto
+  no lleva hash interno. Ningún hash de bytes se presenta como sourceSHA Git.
+- Las57 exclusiones son las23 previas + Cypress34. Cache Hosting y SELECTION*,
+  env reales, dependencias instaladas y artefactos permanecen fuera del inventario.
+- Events ya en HEAD, sin cambios, **0 rutas de commit**. Las155 rutas sin cambios
+  tampoco son entradas de commit. Las dos eliminaciones previas siguen explícitas.
+
+Revisión de este bloque: diff íntegro root package/lock contra HEAD, scripts e
+install hooks declarados (sin lifecycle root), referencias Cypress en workflows/
+planes/config, acoplamiento de otros manifests/locks y grafo fuente API. Se conserva
+la revisión previa de núcleo descrita en Base/método; no se atribuye una nueva
+revisión funcional de cada hunk de las339 candidatas anteriores. Los checks de
+contenido/secretos/rutas locales y dependencias son evidencia acotada, no aprobación
+automática por cantidad de tests.
+
+Lock-only offline con `--ignore-scripts --no-audit --no-fund` exit0. No instala
+node_modules ni binarios Cypress. El diff final también conserva Sentry11.2.0,
+pino-pretty10.3.1 y cambios transitivos/deduplicación frente a HEAD; no se afirma que
+todo ese diff sea sólo remover Cypress. Resoluciones registry/integrity y pares se
+verifican. Rangos ^ previos se conservan; npm ci se rige por el lock.
+
+Aviso npm real: SDK local generado declara peer Firebase11/12, mientras raíz usa
+Firebase10.14.1. Ambos contratos ya están en HEAD (verificados con git show); no hay
+imports de ese SDK en src fuera de sus propios generados. Se conserva la dependencia
+local por alcance, sin inventar compatibilidad ni subir Firebase mayor para callar
+el aviso. No hubo instalación limpia; la reproducibilidad de instalación y ese peer
+quedan como limitación de packaging antes de build/release, no deuda nueva de R6.
+
+Se corrigen los5 avisos whitespace: rules2, store/index, tenantStore y constants.
+El guard de rules aplica sólo esos2 anchors únicos al esperado; fixture congelada
+intacta y comparación completa byte-exacta, sin normalizador general que oculte drift.
+El inventario ahora detecta también drift de lista de cambios y bytes propuestos.
+
+**Dictamen:** selección de fuente cerrada para solicitar autorización de commit local
+selectivo, sujeto al gate final registrado debajo. No autoriza Git. No equivale a
+release ni a revisión universal de hunks previos. Release sigue NO-GO por E2E dominio,
+artefactos/procedencia, preflight y política/reconciliación histórica pendientes.
+
+### Evidencia final R6
+
+- Node22.23.5: `npm exec --yes --package=node@22 -- npm run validate:vercel`
+  **exit0** en la pasada completa (límite de herramienta600s). Global lint0/0,
+  seleccionado40, boundary51, inventario553, typecheck raíz/backend; API75,
+  backend17/484, P080, reglas19/31/14, handlers29, contratos221, runtime23, events5,
+  raíz53/505, histórico14 con32 internos, checker workflow PASS.
+  Log local: `tool_22d801195001wsuuTT1Kvq18HN`.
+- Primera pasada: test `purchases / detects duplicate purchase attempts within
+  transaction` excedió5000ms; luego el límite120s de herramienta cortó la corrida
+  y faltó el reporte Jest. Log `tool_22d7e1f2c001y6CnPStgVs8uLC`. Segunda pasada
+  sin cambios al test/backend: ese test4292ms PASS. **Intermitencia no resuelta**,
+  no se atribuye causa ni se relajan aserciones/timeouts. Jest también advierte
+  testTimeout desconocido en sus proyectos; no se corrige ampliando este alcance.
+- Checker offline: pares de8 paquetes (incluido events) coinciden con sus locks;
+  root868 entradas, sin Cypress, resoluciones npm con integrity o link SDK relativo.
+  No lifecycle root nuevo. Scripts congelados open/staging/production:3/3 exit0
+  con aviso; `test:e2e` sin variables autorizadas:exit1 antes de lanzar navegador.
+- Auditoría estática de361 módulos/894 imports locales resueltos: ninguno apunta
+  a un cambio excluido. No cubre expresiones dinámicas ni comandos operativos.
+  `purchaseCredentials.js` es fuente legítima ya en HEAD sin cambios, aunque el
+  filtro conservador de inventario omite su nombre; el cierre API sí lo incluye.
+- Scan redactado de bytes candidatos: matches de clave privada son placeholder
+  incompleto de api/.env.example; tokens de fixtures son sintéticos; credential URL
+  es una prueba de rechazo con dominio invalid; metadata histórica enumera nombres
+  de env, no valores. Paths de máquina quedan en historia documental; el match de
+  checker es su regex de prohibición. Ningún secreto real confirmado por el scan;
+  no se cargaron contenidos de reportes/Auth/env reales excluidos. No se presenta
+  una garantía universal de ausencia de secretos.
+- Propuesta342 = **152 modify +188 add +2 delete**; las188 altas incluyen el
+  manifiesto. Ninguna de las155 rutas sin cambios se cuenta como commit.
+- `git diff --check` exit0. HEAD b463d89 completo preservado; status282,
+  índice vacío, events intacto. Sólo docs/evidencia/manifiesto se actualizan después
+  del gate; se regeneran y vuelven a comprobar hashes/lista sin repetir suites.
+
+### Resumen de continuidad R6 (sin herramientas Engram disponibles)
+
+- Goal: disponer36 HOLD y cerrar selección exacta antes de autorización Git.
+- Instructions: sólo local; conservar Cypress/untracked/trabajo previo; no stage,
+  commit, push, build, deploy, E2E remoto, usuarios ni notificaciones reales.
+- Discoveries: Cypress incompleto; scripts legacy remotos; peer Firebase ya en HEAD;
+  manifiesto se excluía a sí mismo; test concurrente tiene timeout intermitente.
+- Accomplished: excluir/preservar34, retirar dependencia y congelar3 aliases,
+  seleccionar root pair; lista342 con hashes de bytes,57 exclusiones,0 HOLD;
+  whitespace5 corregidos, guard exacto, gate completo exit0 y checks focalizados.
+- Next: autorización explícita de commit local de proposedCommit.paths, con estos
+  límites conocidos; instalación limpia/packaging y release son etapa separada.
+- Relevant: package{,-lock}.json; delivery-inventory; check-workflow; ticket-policy;
+  firestore.rules/store/constants (whitespace); docs review/closure/selection;
+  migracion-functions-vercel/apply-progress. Históricos frozen sin re-hashear.
+
+## Cierre local autorizado posterior (supersede el dictamen histórico de abajo)
+
+R1/R3/R4/R8 implementados localmente; R2 excluido con disposición verificable y
+R7 rotulado histórico. El cuerpo original queda como evidencia de ANTES, no como
+estado vigente. R5 ya estaba corregido. No se re-hasheó `release-candidate.json`.
+
+- **R1:** `firestore.rules` activo ya no permite accounts available anónimos ni a
+  cualquier autenticado; accounts y profiles requieren dueño asignado sold o admin
+  del tenant/superadmin. `firebase.json` sigue apuntando a ese archivo, probado real.
+  `customer-policy` + `ticket-policy` fijan exactamente el delta autorizado; candidato
+  conserva únicamente los cambios CONTRACT restantes (writes profiles/public_links).
+- **Lectores rastreados:** Home/Product/CatalogoMayorista → getAvailableServiceStock
+  → API `getStockAvailability` (proyección de contadores, respuesta `{available}`);
+  MisServicios/getPurchases y PurchaseResult → compra propia/getPurchaseCredentials;
+  VerCuenta → getPublicAccount con token y asignación vigente. Admin Services →
+  getAccounts/getServiceStock; AdminTickets → cuenta/consulta por email; AccountFormModal
+  → profiles, todos cubiertos por tenant admin. getAccountById no tiene caller runtime;
+  marketplaceStore.loadAccounts no tiene consumidor UI y queda administrativo.
+  Backend accounts/inventory/purchases/publicLinks usa Admin SDK y revalida su propio
+  contrato; no depende de permisos SDK públicos. Tests/fixtures no son consumidores
+  publicados. No se cambia un lector público a lectura de credential.
+- **R3:** se conserva el bootstrap para altas/recuperación firmada. Sólo el error
+  estructurado `functions/failed-precondition` + `MEMBRESIA_PENDIENTE`, sobre un customer
+  existente, deja cargar y actualizar contacto. El adapter conserva `details` (antes
+  los perdía). Estado `membershipPending` es UX, no autoridad; se conserva frente a
+  snapshots de saldo. Perfil/modal explican revisión de soporte. No hay backfill ni
+  modificación de saldo/tenant/rol, y los guards financieros server siguen vigentes.
+- **R4:** emailNotifications es booleana y sólo dueño. No admite borrado/nonbool,
+  campos arbitrarios ni mutaciones combinadas de saldo/tenant; edición admin previa
+  de contacto sigue permitida. Error de preferencia tiene feedback visible.
+- **R8:** CLI requiere `--historical-frozen` para reconstruir el candidato histórico;
+  salida declara scope e inspectedCommit separados de HEAD. Default conserva rechazo
+  de drift contra el contrato antiguo. Tests históricos14/14 y suites congeladas32/32
+  pasan; prueba negativa de drift de fuente actual permanece. validate:vercel incorpora
+  esta regresión junto al boundary/inventario/readiness ACTUAL y frontend raíz.
+- **R6:** decisión conservadora: mantener HOLD las34 rutas Cypress y root package/lock
+  acoplados (36). Evita borrar trabajo o modificar dependencias sin decisión de alcance.
+  Los scripts Cypress existentes son diagnósticos históricos, nunca gate release.
+  Alternativa para otra autorización: incluir36 explícitamente (más alcance/dependencias)
+  o retirar referencias/dependency y revisar lock (menor entrega, cambia tooling).
+- **R7:** encabezado inequívoco histórico y enlace a delivery-closure; comandos antiguos
+  no son receta vigente ni se ejecutaron.
+
+Disposición sobre las551 originales:155 sin cambios,337 candidatas condicionadas,
+36 HOLD,23 excluidas; más2 documentos de revisión =553. `action` en inventario describe
+presencia, no aprobación: `disposition/reason` ahora se verifican contra review.json.
+Reportes Auth con IDs, monitoring10, seeds/sesión8 y helpers TMP2 siguen fuera y en disco.
+No se aprueban hunks previos por pasar suites.
+
+**Commit selectivo: condicionado** a decisión Cypress/paquetes y aprobación exacta
+del alcance previo. **Release: NO-GO separado** por E2E dominio, artefactos/procedencia,
+preflight y reconciliación histórica; T8.9 no cambia. La secuencia futura API → SPA →
+rules no autoriza una ventana de exposición: si reglas publicadas exponen credenciales,
+el release debe usar cuarentena de acceso previamente verificada y autorizada hasta
+activar el cierre; jamás mantener lectura pública como fallback ni revertir a ella.
+Sin esa contención o un corte compatible sin exposición, no iniciar publicación.
+
+### Evidencia y fallos de esta implementación
+
+- Node22.23.5 ya cacheado, Java24.0.2; no instalación ni descarga de runtime.
+- Foco frontend4 archivos46/46 PASS (perfil, authStore, serverWrites, adapter).
+- Primera corrida rules falló19/19 por un espacio en el guard textual, antes de
+  evaluar políticas. Se corrigió el template, sin relajar guard: segunda19/19 PASS.
+- Primer typecheck falló por narrowing `typeof parsed` a null; corregido con tipo
+  ErrorEnvelope explícito. Segundo typecheck y lint global exit0, cero warnings.
+- Frozen14/14 PASS, incluye32 suites HTTP/links congeladas y rechazo drift actual.
+- Gate integral Node22 `npm run validate:vercel` exit0: lint global0/0 y seleccionado40,
+  boundary51, inventario553, typecheck front/backend; API5/75, backend17/484, P080,
+  rules membership19/candidate31/recharges14, handlers29, contratos frontend221,
+  runtime23, events5; raíz53/505 y checker workflow PASS. Sin skip/todo en los
+  selectores validados. Log local de herramienta `tool_22d68854e001C3keTjyJlRGxGP`.
+- Verificación adicional de procedencia: `reader(ca87f97...)` + inspectCandidate +
+  sourceInputs/evaluate devuelve FAIL: LEGACY_RESPONSE_INCOMPATIBLE y mismatch de
+  apiSources/frontendInputs/releaseTests. Los hashes preservados certifican sólo
+  `a92aff75... + overlays`, NO el ca87f97 de operator-artifacts. Se agrega esa
+  prueba negativa y la de CLI default (HEAD falla, no sustituye draft silenciosamente).
+  Sólo metadata status/sourcePolicy se rotula histórica en JSON; expected/overlays/
+  selectedPatchSha256 intactos. Se repitió TODO el gate integral después de esa
+  corrección: exit0, mismos contadores, log `tool_22d6eaf5a001KENODdA2oLF0s5`.
+  Readiness declara CURRENT_WORKING_TREE_NOT_PUBLISHED, releaseReady:false y
+  contractReady:false. Artefacto API presente:13 fuentes coinciden,16 faltan y22
+  difieren; bundle SPA antiguo no tiene stock/recovery endpoints. No son entregables
+  certificados. Sólo estas anotaciones documentales se agregan tras el gate final.
+- `git diff --check` exit2 conserva los mismos5 avisos previos (2 rules, store/index,
+  tenantStore y constants); ningún aviso nuevo del bloque. Detector UI mecánico
+  reporta5 advertencias estéticas en pantallas previas ajenas al cierre. No hubo
+  navegador/capturas ni E2E de dominio: UI cubierta con Testing Library.
+- Git final: HEAD b463d89 completo; status282 (155 tracked dirty,127 untracked
+  compactadas), índice0 y events sin cambios. Inventario553:155 ya en base,
+  339 candidatas condicionadas incluidas2 reviewdocs,36 hold,23 exclude.
+
+### Resumen de sesión (Engram no disponible)
+
+- Goal: implementar cuatro hallazgos y alinear verificación/selección real.
+- Instructions: conservar árbol/índice/HEAD/events y exclusiones; sólo local.
+- Discoveries: adapter perdía details; carga perfil descartaba históricos; frozen
+  reconstruido no equivale a ca87f97; artefactos presentes no corresponden a fuente.
+- Accomplished: rules lecturas, preferencia bool owner, contacto histórico con
+  estado soporte, inspector histórico aislado y drift negativo, gate integral
+  verde, dispositions verificables y receta histórica rotulada.
+- Next: decidir alcance Cypress36 y aprobar selección exacta antes de autorización
+  Git; etapa separada de artefactos/E2E/preflight/históricos/release.
+- Relevant: firestore.rules, customer/ticket-policy, membership.test, auth/apiClient,
+  ProfileCompletionModal/PerfilTab/authStore, release-readiness/candidate JSON,
+  validate-vercel/delivery-inventory y docs review/closure/operator.
+
+---
+
+## Dictamen
+
+**NO-GO para solicitar el commit de la unidad completa.** Hay una selección de
+fuentes candidata identificada, exclusiones concretas y archivos en espera. No
+corresponde convertir el inventario551 en una instrucción de stage. El gate fuente
+verde L44–L48 sigue siendo evidencia de sus selectores; no cubre las tres fallas
+del verificador congelado reproducidas en esta revisión ni certifica las lecturas
+legacy, la UX de históricos o un release.
+
+`delivery-selection-review.json` contiene las disposiciones ordenadas y los hashes
+del inventario inicial. No es un artefacto de release ni autoriza Git. Las entradas
+originales de `delivery-selection.json` se conservan; sólo se agregan estos dos
+documentos de revisión. Descartar algo de la selección **no significa borrarlo**.
+
+## Base, método y límites
+
+- HEAD inicial `b463d89a5c5f4be8d268f1e3d4ae7805282fbf13`; índice vacío.
+- Inicio:155 tracked dirty,125 entradas untracked compactadas en status280.
+  Inventario551:309 tracked (155 sin cambios,154 dirty inventariados) +242 nuevos.
+  El dirty adicional es `.firebase/hosting.ZGlzdA.cache`, excluido.
+- Leídos AGENTS global/padre, registry y planes de migración/hardening/diamantes;
+  skill sdd-verify inline. No hay Task ni Engram invocables.
+- Comparación real de diffs contra HEAD en runtime, reglas, manifests/configs/
+  workflows, auth/stores/adapter, pantallas financieras y resto de superficies SPA;
+  lectura de nuevas dependencias y contratos relevantes. Scan de bytes de todos los
+  archivos no eliminados del inventario para secretos/rutas locales/pares lock.
+  Los fixtures y reportes se distinguen de la fuente ejecutada. No se atribuyen los
+  cambios preexistentes a este turno ni se aprueba cada hunk por pasar un contador.
+- Esta es revisión de selección con reproducciones focalizadas, no auditoría de
+  seguridad universal ni recertificación funcional de cada pantalla/test nuevo.
+  No hubo instalación limpia, build, navegador de dominio, ejecución operativa,
+  producción ni revisión remota de protecciones. Las zonas no cerradas quedan
+  retenidas, no aprobadas por omisión.
+
+## Selección por grupos
+
+Clasificación de las **551 entradas iniciales**:155 ya presentes sin cambios,
+**332 candidatas core**, **41 hold**, **23 excluidas**. Es una reducción explícita
+de alcance, no una aprobación de las332. Las dos altas documentales de esta revisión
+son candidatas adicionales; inventario actualizado553, sin cambiar esas disposiciones.
+
+| Grupo | Selección y razón |
+|---|---|
+| API + backend | Registry y tests nuevos + `functions/tickets.js`, `services/customerMembership.js`, `services/notificationDelivery.js`; handlers financieros/OTP/tickets y servicios modificados con sus pruebas/config Jest. Son una unidad con callers SPA y cierres de escrituras SDK; no alcanza agregar dos rutas al registry. El resto del grafo API51 ya está en HEAD y no necesita nuevo commit. |
+| SPA | Cambios de sesión única, guards de origen/rutas/tenant, Google/OTP, perfil/saldo realtime, diamantes, recargas/Wompi, términos por servicio, CTA y fallback con sus helpers/tipos/tests. Son trabajo previo real, más amplio que un swap HTTP. Separar sólo hunks de migración requiere reconstruir y validar otro candidato; no tomar imports o componentes nuevos por separado. |
+| Paquetes | `functions/package.json` + lock son inseparables. Root package/lock quedan HOLD por Cypress y amplitud del alcance, no por secretos/TMP. `@sentry/react` no es prescindible del root actual: RouteFallback importa sentry.ts. No hay llamada a initSentry en src: no se habilitó Replay/telemetría como parte de la revisión. SDK `file:src/dataconnect-generated` queda disponible desde HEAD, incluido su pequeño diff de tipos. |
+| Seguridad/gates | Harnesses API/frontend/P0/rules, políticas customer/recharge/ticket, runners, locks, source boundary, inventory, CI manual/read-only. Retener la distinción activo/candidato/baseline. Dos diffs lint-only en `review/sources` conservan lint global; esas copias históricas no son fuente contractual ejecutada ni se re-hashean para fingir vigencia. |
+| Config | Firebase sin compute root, índices diamond, `.nvmrc`, `.vercelignore`, ESLint, Vite, Playwright, cuatro workflows y cuarentena de Git deploys. `storage-cors.json` añade origin admin exacto, conserva métodos: CORS no concede permisos Storage. Su aplicación remota requiere validación/autorización de release. `firestore.rules` queda HOLD R1/R4. |
+| Docs/planes | Closure y planes conservan secuencia y evidencia histórica con supersesión explícita. La receta operator-artifacts queda HOLD R7; reportes de migración no son docs fuente. Los históricos A1/SELECTION no acreditan el working tree actual. |
+| Diagnósticos | Cypress/config34 rutas y root package/lock2 quedan HOLD acoplados. Playwright5 specs nuevas + config/gate pertenecen al candidato fuente, sin presentarlas como E2E integrado aprobado. |
+| Eliminaciones | `functions/index.js`: prevista por migración T4.5, API importa módulos directamente y firebase.json ya no declara Functions. `functions/package.json.main` residual no convierte ese directorio en paquete Firebase válido; no consumirlo como entry npm. `Terms.jsx`: intención documentada en hardening/apply-progress §Términos dedup (2026-11-02), retirada consistente de rutas/nav/hooks/persistencia; términos por servicio permanecen y sus pruebas pasan. |
+
+### Exclusiones concretas, preservadas
+
+Del inventario inicial se excluyen23 nuevos:10 archivos `monitoring/`,3 reportes
+`openspec/changes/compra-diamantes-freefire/mark-users-verified-report.{apply,dry-run,recount}.json`,
+8 utilidades/sesión demo y2 helpers de snapshot. Las8 rutas son:
+
+```text
+functions/seed-services.cjs
+scripts/mark-users-verified.mjs
+scripts/report-missing-tenantid.cjs
+scripts/seed-services.cjs
+scripts/seed-services.sh
+scripts/seed-local-demo.cjs
+docs/local-demo.md
+public/demo-local.svg
+```
+
+Los2 helpers: `tests/security-tools/{prepare,verify}-selection.py`, con TMP de
+máquina fijo; no son dependencia del gate activo. Monitoring despliega recursos
+GCP ajenos al compute Vercel; no se incorpora por existir en el árbol. El seed demo
+es aislado, pero requiere transforms/launchers externos y no forma parte del contrato
+mínimo. Los otros seeds son redundantes, usan proyecto default legacy y no prueban
+reproducibilidad actual. El script mark-users puede cambiar masivamente Auth con
+`--apply`; conservarlo fuera de esta entrega evita confundirlo con una migración
+aprobada. Ninguno fue ejecutado.
+
+Además, fuera del inventario original: cache Hosting tracked, env reales, credenciales,
+node_modules, dist, `.vercel`, reportes/bytecode y `tests/security-rules/SELECTION*`.
+`monitoring/dashboards/active-tenants-users.json` también queda fuera: el filtro
+genérico users.json lo omitía por nombre; eso no prueba que contenga datos privados.
+Todo `events/` está sin cambios y ya en HEAD: **cero entradas nuevas de commit**,
+receta independiente, sin imponer CloudFunctions/billing a Vercel.
+
+## Hallazgos y disposición
+
+### R1 — P0 release / HOLD del hunk de permisos: lecturas legacy activas
+
+`firebase.json` referencia `firestore.rules`. Sus líneas185–194 permiten leer el
+documento completo de accounts available sin sesión; `marketplace.ts:113–124` guarda
+`credential` en ese mismo doc. Respecto de HEAD, la rama anónima **es ampliación de
+capacidad**, no limpieza lint. Además persisten perfiles cross-tenant (`rules:219–227`)
+y `public_links get:true` (`294–306`). El candidato en memoria cierra esos accesos,
+pero **no es el archivo activo/publicable**.
+
+Evidencia dinámica nueva: baseline congelada20/20 PASS reproduce expresamente
+lecturas de credenciales anónimas/cross-tenant y links revocados en tenants sintéticos.
+`ticket-policy.mjs:9–24` exige que las lecturas activas sean idénticas a esa baseline;
+las diferencias autorizadas son escrituras tickets/customer/recharges. No se infiere
+el estado remoto ni se confunde un PASS de caracterización con un arreglo.
+
+La spec hardening security-fixes B2b exige conservar la lectura anónima legacy;
+promover CONTRACT contradice esa compatibilidad y exige gates de consumidores. Por
+eso no se aplica un cambio unilateral de política durante la revisión.
+
+- **Commit**: no aprobar automáticamente el hunk anónimo junto con cierres financieros.
+  Puede conservarse en un commit explícitamente de fuente compatible/no publicable
+  con aceptación de alcance, o separarse sobre una base revisada; no se decide aquí.
+- **Deploy**: NO-GO hasta cierre de lectores/writers legacy y gates CONTRACT. Sólo
+  API→SPA→rules no vuelve segura esta lectura por sí solo.
+
+### R2 — P1 commit: el inventario incluye reportes privados/operativos
+
+`delivery-inventory.mjs:11–15` excluye nombres comunes, no todos los reportes. Los3
+reportes Auth sí estaban marcados include. Inspección estructural sin imprimir
+valores: el reporte apply tiene identificadores de usuarios en migratedUids; los
+otros2 no tienen muestras no vacías, pero siguen siendo ejecución operativa, no
+fixtures. No persistirlos en el commit propuesto. Rutas excluidas en review.json;
+no se borran ni se regeneran. La frase anterior “sin reportes” no era una garantía
+efectiva del inventario. No hay selección automática segura basada sólo en él.
+
+### R3 — P1 compatibilidad/UX histórica: perfil bloqueado por membresía
+
+`ProfileCompletionModal.tsx:54` llama siempre `ensureUserRecord`, que envía customer
+bootstrap; `customerMembership.js:63–68` rechaza un customer existente sin autoridad
+server. No hay catch específico antes del update de teléfono. Un Google histórico
+sin teléfono tiene modal no descartable (`ProfileCompletionHost` + gated), mientras
+el test `ProfileCompletion.test.tsx` sólo prueba bootstrap genérico exitoso/fallido.
+La reproducción con reglas activas confirma que el propio histórico puede editar
+teléfono directamente; la barrera es el acoplamiento UX/API, no esa regla de perfil.
+
+No se asignó tenant ni se omitió el bootstrap a ciegas: la spec de perfil exige
+users bootstrap antes de editar por compatibilidad de reglas desplegadas. Opciones:
+(a) separar bootstrap de identidad y alta de membresía, manteniendo escrituras de
+perfil limitadas, sin backfill (más trabajo/tests de compatibilidad); (b) estado de
+revisión/soporte explícito con salida segura del modal, manteniendo bloqueo financiero
+(decisión UX/producto). La reconciliación masiva es otra decisión y no está elegida.
+
+**Commit**: la fuente fail-closed puede versionarse con deuda explícita tras aceptar
+su alcance, pero no certificar “perfil histórico funcional”. **Release**: bloquear
+hasta resolver UX/compatibilidad y la política de históricos o un plan aprobado.
+
+### R4 — P2 funcional: preferencia de correo denegada por reglas nuevas
+
+`PerfilTab.tsx:57–65` escribe `emailNotifications`; `firestore.rules:129–130` no
+incluye esa key. Reproducido con SDK real/reglas activas: PERMISSION_DENIED; teléfono
+del mismo owner sí se guarda. El catch sólo registra consola, sin feedback de UI.
+No se relajó la whitelist para dar verde. Opciones acotadas: permitir únicamente
+esa preferencia booleana sin tocar autoridad/finanzas y ampliar su policy/test, o
+retirar/deshabilitar la acción con copy claro. Elegir antes del deploy de rules.
+No exige conceder balance/tenant/emailVerified ni backfill.
+
+### R5 — P2 funcional, CORREGIDO: selector de tiendas activas
+
+`Admins.tsx:114` consultaba string `'true'`, mientras el modelo/fixtures/creador usan
+booleano. Con Firestore real aislado,0 resultados string frente a1 booleano, con
+tenant inactivo también sembrado. Corrección mínima de **una línea** a boolean true.
+Reproducción posterior: devuelve sólo el activo. No se cambian roles, API ni datos.
+Las14 pruebas de Admins usan getDocs mock sin semántica de query: su verde previo
+no detectaba este defecto. Por eso se agregó evidencia de SDK real, no sólo conteos.
+
+### R6 — P2 alcance/portabilidad: diagnósticos y utilidades mezclados
+
+Root package conserva Cypress dep y scripts open/staging/production aunque el gate
+real es Playwright. Omitir los34 archivos de diagnóstico sin revisar esas referencias
+produce una selección incoherente. Opción mínima: retirar scripts/dependency Cypress
+y revisar lock en un bloque acotado; alternativa: incluir34 como diagnóstico congelado
+explícitamente, aceptando mayor alcance/dependencias, nunca como gate release.
+Los helpers de snapshot con TMP fijo quedan excluidos; no se los “porta” como parte
+de esta tarea. Los runners activos usan scratch propio; paths locales en docs son
+historia, no prerrequisitos de validate:vercel. No se verificó instalación limpia.
+
+### R7 — P2 documental: receta de operador no vigente
+
+`docs/operator-artifacts.md:210–219` dice que firebase.json todavía declara Functions;
+ya no es cierto. Sus SHA/run/source ca87f97 y manifiesto congelado no corresponden al
+working tree. Conservar sólo como historia inequívoca o revisar receta/procedencia
+en otra etapa. HOLD de ese documento para no entregar instrucciones operativas
+actuales contradictorias. No se genera ni actualiza artefacto release.
+
+### R8 — P1 coherencia de entrega: verificador congelado falla 3/14
+
+Ejecutado por preocupación concreta de alcance, **exit1,11 pass/3 fail**:
+
+- `checked-out candidate inputs exactly match the reviewed reconstruction` falla
+  primero en `api/src/registry.js`: el hash actual no es el de su selección congelada.
+- `CLI distinguishes source exit zero from final release exit one` obtiene1 donde
+  esperaba0 para source-only.
+- `existing HTTP and link suites execute against a selected frozen source copy`
+  obtiene1 donde esperaba0. No se atribuye esta última a una causa no diagnosticada.
+
+Los14 están en `release-readiness.test.cjs`; no los ejecuta `validate:vercel` actual
+(`manual-validation` readiness sólo corre expand/contract dry-run). No son fallos
+introducidos por el booleano Admins. Quedan HOLD ambos cjs modificados y JSON candidato.
+No actualizar hashes/base para tapar el drift ni borrar tests. Opciones: aislar y
+rotular la suite realmente histórica con contrato reproducible del ref congelado,
+o revisar un nuevo candidato de FUENTE con sus tests/procedencia en etapa propia.
+**Bloquea afirmar entrega completa/selección cerrada**, aunque no invalida los
+484 tests backend del selector fuente anterior. No hace falta build para resolver
+la clasificación de esta suite.
+
+### Observaciones menores
+
+- Global lint ya pasó L48, pero el summary del workflow security-compatibility aún
+  dice known-red debt. El gate validate sí ejecuta lint global; es copy desactualizado,
+  no tolerancia de errores. Corregir en próxima edición de documentación del gate.
+- `RouteFallback` afirma notificación/reporte exitoso, pero src no llama initSentry;
+  captureException retorna vacío si no inicializado. No habilitar telemetría para
+  hacer verdadera la frase: ajustar copy/contrato antes de presentar esa función.
+- Diff --check mantiene los5 avisos previos de whitespace, sin nuevos en la corrección.
+
+## Secretos, dependencias y autoridad
+
+Scan local redactado de todas las rutas no eliminadas del inventario: patrones de
+private keys, tokens GitHub/Google/Telegram/AWS/JWT, URLs con credenciales y literales
+de password/secret; salida sólo path/línea/tipo, nunca valor. No se cargan env reales
+ni credenciales excluidas. No se confirmó secreto real en la fuente candidata con
+esas heurísticas. Key de env.example es placeholder incompleto, otros matches son
+fixtures/nombres/plantillas. Esto no certifica ausencia de secretos arbitrarios.
+
+9 pares package/lock inspeccionados (8 unidades contando events +1 copia histórica):
+dependencias/dev/optional del owner coinciden. Resoluciones externas sólo npm registry
+y el link relativo local dataconnect; sin dependencia file:/TMP/usuario. Matches
+`/tmp/` en2 locks son URLs del paquete npm tmp, no entradas locales. El checker activo
+también exige integrity para paquetes instalables. Los rangos runtime root fueron
+ampliados de exactos a ^ en el diff: npm ci conserva versiones locked, no equivale
+a aprobar upgrades futuros. Sin instalación limpia ni garantía hermética del builder.
+
+Finanzas revisadas: loadCustomer/loadReseller revalidan actor Admin Auth por intento,
+target/membership, COP estricto, precisión y namespace permanente actor/requestId;
+saldo y receipt se escriben juntos, sin retry de handler/avisos. La normalización
+code3 exacta permanece emulator-only. No se agregó retry productivo. Bootstrap no
+adopta mirror histórico como autoridad. Recharges/tickets migran writers a API y
+rules cierran bypass SDK. Las lecturas legacy y claims/registry no están unificadas
+globalmente: rules usan users.role/tenant; cargas manuales usan Auth fresco + users/
+mirror. No extrapolar su garantía a cada escritor histórico QR/Wompi/bulk.
+
+## Evidencia ejecutada en esta revisión
+
+| Comando/prueba | Resultado |
+|---|---|
+| `node scripts/vercel-source-boundary.mjs` | PASS51 módulos; events independiente; sin Functions/Redis |
+| `node scripts/delivery-inventory.mjs --check` | PASS551 inicial; se repite tras altas documentales |
+| `python3 tests/security-tools/check-workflow.py` | PASS4 manual/read-only;7 locks activos; sin build/deploy |
+| Node22 `run.mjs --baseline` vía runner aislado |20/20 PASS caracterización de exposición, NO security gate |
+| Diagnóstico temporal SDK real, reglas activas | query0/string vs1/bool ANTES;1 activo DESPUÉS; preferencia denied/phone allowed |
+| Node22 `npm run test:run -- src/test/{AdminsCreateForm,ProfileCompletion,GeneralTermsRemoval,ProductTerms}.test.tsx` |4 archivos29/29 PASS |
+| `npm run typecheck`; ESLint Admins max-warnings0 | ambos exit0, sin emit/build |
+| Node22 `node --require ./tests/security-rules/loopback-only.cjs --test tests/security-rules/release-readiness.test.cjs` | **exit1,11/14;3 fallos R8** |
+| `git diff --check` | exit2, mismos5 avisos previos |
+
+Diagnóstico temporal usa proyecto demo-selection-review, hosts loopback, HOME
+descartable, reglas reales y proveedores externos bloqueados. Scripts de auditoría
+fuera del repo en scratch aprobado; no son dependencia de entrega ni artefacto de
+release. CLI imprime su aviso conocido de MOTD sin conexión; no hubo acceso a datos
+remotos. Pruebas frontend avisaron de esbuild/oxc/baseline-browser, sin fallos.
+
+El bloque completo L44–L48 **no se repitió**: una línea de filtro de lectura no
+justifica repetir finanzas/OTP/IMAP/rules completos. Sus resultados anteriores están
+en apply-progress; no se presentan como nuevos resultados de esta revisión.
+
+Comprobación final: inventario553 PASS (309 tracked +244 untracked), boundary51 y
+checker workflows PASS. Status282 entradas:155 tracked dirty +127 untracked
+compactadas; staged0, cached diff exit0, HEAD b463d89 completo preservado, events
+status vacío. Diff --check mantiene únicamente los5 avisos previos. Las2 nuevas
+rutas son estos documentos; la corrección Admins no cambia el número de rutas dirty.
+
+## Commit vs release y próximo paso finito
+
+1. **Commit fuente completo: NO-GO** hasta disponer R1/R2/R6/R7/R8 y aceptar alcance
+   SPA previo. R2 se resuelve excluyendo esos archivos, no tocando datos. R3/R4 pueden
+   conservarse sólo como pendientes explícitos en un commit source-only; no reclamar
+   entrega funcional cerrada ni que test:all haya pasado.
+2. Cerrar la selección por rutas/hunks después de esas disposiciones y comprobarla
+   sobre una unidad coherente, no sobre todo el working tree. Las332 core son punto
+   de partida dependiente de paquetes/rules hold, NO un commit autónomo ya verificado.
+3. Sólo entonces pedir autorización explícita para stage/commit local selectivo.
+   Esta revisión **no solicita ni concede** esa autorización.
+4. **Deploy/release sigue NO-GO**, separado del commit: política histórica/UX,
+   consumidores legacy y reglas, API→SPA→rules/índices compatibles y rollback,
+   E2E dominio fail-closed, artefactos/API-SPA con procedencia del mismo ref, entorno
+   target/IAM, preflight remoto/integraciones/protecciones, observación post-cutover.
+   Sin presumir Firebase billing/CloudFunctions como requisito del compute Vercel.
+
+## Resumen de sesión (sin Engram disponible)
+
+- **Goal:** revisión real de selección antes de pedir commit, preservando árbol.
+- **Instructions:** sólo review/corrección mínima probada; índice intacto, sin build,
+  deploy, stage, commit, push, Git destructivo, remotos mutantes ni datos de clientes.
+- **Discoveries:** inventario incluye reportes Auth; suite frozen falla3/14 fuera
+  del gate fuente; query string no encuentra tenants boolean; preferencia SDK denegada;
+  bootstrap de perfil bloquea históricos sin autoridad; receta operator stale.
+- **Accomplished:** clasificación551 con23 exclusiones/41 hold/332 core/155 sin cambios;
+  corrección Admins de1 línea, reproducciones focalizadas y29 frontend verdes,
+  revisión/redacción de selección sin aprobar masivamente fuentes preexistentes.
+- **Next:** disposiciones finitas R1/R2/R6/R7/R8; UX/policy R3/R4 antes de release;
+  cerrar selección exacta y recién después pedir autorización de commit.
+- **Relevant files:** review.json/md (disposición/evidencia), Admins.tsx (boolean),
+  closure/apply-progress (continuidad), delivery-selection.json (inventario, no stage).

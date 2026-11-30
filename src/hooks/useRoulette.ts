@@ -49,14 +49,16 @@ export async function fetchSpinData(customerId: string): Promise<CustomerSpinDat
   }
 }
 
-export async function executeServerSpin(tenantId: string): Promise<{
+interface ServerSpinResult {
   prize: { id: string; name: string; type: string };
   newBalance: number;
   spinType: 'free' | 'paid';
   transactionId: string;
-}> {
-  const result = await customCallable('processSpin', { tenantId });
-  const data = result.data as any;
+}
+
+export async function executeServerSpin(tenantId: string): Promise<ServerSpinResult> {
+  const result = await customCallable<ServerSpinResult>('processSpin', { tenantId });
+  const data = result.data;
   return {
     prize: data.prize,
     newBalance: data.newBalance,
@@ -67,16 +69,16 @@ export async function executeServerSpin(tenantId: string): Promise<{
 
 export async function notifyPrizeWon(transactionId: string): Promise<boolean> {
   try {
-    const result = await customCallable('notifyPrizeWon', { transactionId });
-    const data = result.data as any;
+    const result = await customCallable<{ notified?: boolean; success?: boolean }>('notifyPrizeWon', { transactionId });
+    const data = result.data;
     if (data?.notified === false) {
       console.warn('notifyPrizeWon: sendDiscordWebhook returned false (no se pudo enviar)');
     }
     return data?.success === true;
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error notifying prize won:', error);
     // Mostrar error visible para debug (temporal)
-    const msg = error?.message || error?.details || 'Error desconocido';
+    const msg = error instanceof Error ? error.message : 'Error desconocido';
     alert('⚠️ Error de notificación: ' + msg);
     return false;
   }

@@ -2,7 +2,6 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import { getFunctions } from 'firebase/functions';
 import {
   getAnalytics,
   isSupported,
@@ -21,20 +20,13 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID
 };
 
-// Initialize Firebase
+// Initialize Firebase - single app for all authentication
 const app = initializeApp(firebaseConfig);
-
-// Second Firebase app for admin sessions (isolated from user auth)
-const adminApp = initializeApp(firebaseConfig, 'admin');
 
 // Initialize services
 export const auth = getAuth(app);
-export const adminAuth = getAuth(adminApp);
-export const adminDb = getFirestore(adminApp);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
-export const functions = getFunctions(app, 'us-central1');
-export const adminFunctions = getFunctions(adminApp, 'us-central1');
 
 // GA4: init lazy/async. isSupported() resuelve false en entornos sin soporte
 // (SSR, algunos webviews) y nunca debe tirar. Sin VITE_FIREBASE_MEASUREMENT_ID

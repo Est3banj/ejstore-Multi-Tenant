@@ -157,7 +157,7 @@ const MainLayout = (): JSX.Element => {
                   setShowMarketingBanner(false);
                   setBannerDismissed(true);
                 }}
-                className="absolute top-2 right-2 text-white/40 hover:text-white"
+                className="absolute top-0 right-0 h-10 w-10 p-2 flex items-start justify-end text-white/40 hover:text-white"
               >
                 <X size={14} />
               </button>

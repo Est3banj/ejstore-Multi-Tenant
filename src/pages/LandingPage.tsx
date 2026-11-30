@@ -284,7 +284,7 @@ const PlanesSection = ({ onSelectPlan }: { onSelectPlan: (plan: string) => void 
         </p>
       </motion.div>
 
-      <div className="grid md:grid-cols-2 gap-8 max-w-3xl mx-auto">
+      <div className="grid md:grid-cols-2 gap-8 max-w-3xl mx-auto px-4">
         {/* Plan Dueño de Tienda */}
         <motion.div
           initial={{ opacity: 0, x: -30 }}
@@ -753,8 +753,9 @@ const LandingPage = () => {
 
           {/* Mobile hamburger */}
           <button
-            className="md:hidden text-white/70 hover:text-white transition-colors"
+            className="md:hidden p-2 text-white/70 hover:text-white transition-colors"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
           >
             {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>

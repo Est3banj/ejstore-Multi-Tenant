@@ -32,3 +32,10 @@ dist-ssr
 .env.production
 
 users.json
+.vercel
+
+# Local test reports and interpreter caches (preserve existing files on disk)
+playwright-report/
+test-results/
+__pycache__/
+*.pyc

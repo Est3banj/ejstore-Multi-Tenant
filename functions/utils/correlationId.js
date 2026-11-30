@@ -1,7 +1,6 @@
 const { v4: uuidv4 } = require('uuid');
 const {
   setContext,
-  clearContext,
   getCorrelationId,
   getTenantId,
   getUserId,

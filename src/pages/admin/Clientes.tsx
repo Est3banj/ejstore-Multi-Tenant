@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import { useAuthStore } from '../../store/authStore';
 import { collection, getDocs, query, where, limit } from 'firebase/firestore';
-import { adminDb as db } from '../../services/firebase';
+import { auth, db } from '../../services/firebase';
 import { customAdminCallable } from '../../services/apiClient';
+import { isValidStrictAmount } from '../../utils/validation';
 import {
   Search, X, Users, Wallet, Calendar, ChevronDown, ChevronUp,
   Loader, AlertCircle, User, Mail,
@@ -18,7 +19,7 @@ interface Cliente {
   phone?: string;
   balance?: number;
   tenantId?: string;
-  createdAt?: any;
+  createdAt?: { toMillis?: () => number; toDate?: () => Date };
 }
 
 type SortField = 'name' | 'email' | 'balance' | 'createdAt';
@@ -41,12 +42,9 @@ const Clientes = () => {
   const [selectedCliente, setSelectedCliente] = useState<Cliente | null>(null);
   const [rechargeAmount, setRechargeAmount] = useState('');
   const [recharging, setRecharging] = useState(false);
+  const rechargeInFlight = useRef(false);
 
-  useEffect(() => {
-    if (tenantId) loadClientes();
-  }, [tenantId]);
-
-  const loadClientes = async () => {
+  const loadClientes = useCallback(async () => {
     if (!tenantId) return;
     setLoading(true);
     setError(null);
@@ -57,13 +55,17 @@ const Clientes = () => {
       const snap = await getDocs(q);
       const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cliente));
       setClientes(list);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error loading customers:', err);
-      setError(err.message || 'Error al cargar clientes');
+      setError(err instanceof Error ? err.message : 'Error al cargar clientes');
     } finally {
       setLoading(false);
     }
-  };
+  }, [tenantId, isSuperadmin]);
+
+  useEffect(() => {
+    if (tenantId) void loadClientes();
+  }, [tenantId, loadClientes]);
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -102,22 +104,39 @@ const Clientes = () => {
   }, [clientes, search, sortField, sortDir]);
 
   const handleRecharge = async () => {
-    if (!selectedCliente) return;
-    const amount = parseInt(rechargeAmount);
-    if (!amount || amount < 1000) { alert('Monto mínimo $1,000'); return; }
+    if (!selectedCliente || rechargeInFlight.current) return;
+    const raw = rechargeAmount.trim();
+    if (!isValidStrictAmount(raw)) {
+      alert('Monto inválido; debe ser un número entero (mínimo $1,000)');
+      return;
+    }
+    const amount = Number(raw);
+    rechargeInFlight.current = true;
     setRecharging(true);
     try {
-      const res = await customAdminCallable('loadCustomerBalance', { customerId: selectedCliente.id, amount });
-      if ((res.data as any).success) {
+      await auth.authStateReady();
+      if (!auth.currentUser) throw new Error('Debe iniciar sesión');
+      // Keep ambiguous failures recoverable across modal close/page reload.
+      // A confirmed success clears the intent so a later deliberate load is new.
+      const key = `admin-load:${JSON.stringify([auth.currentUser.uid, selectedCliente.id, amount])}`;
+      let requestId = sessionStorage.getItem(key);
+      if (!requestId) {
+        requestId = crypto.randomUUID();
+        sessionStorage.setItem(key, requestId);
+      }
+      const res = await customAdminCallable<{ success: boolean; newBalance: number }>('loadCustomerBalance', { customerId: selectedCliente.id, amount, requestId });
+      if (res.data.success) {
+        sessionStorage.removeItem(key);
         setClientes(prev => prev.map(c =>
-          c.id === selectedCliente.id ? { ...c, balance: (c.balance || 0) + amount } : c
+          c.id === selectedCliente.id ? { ...c, balance: res.data.newBalance } : c
         ));
         setSelectedCliente(null);
         setRechargeAmount('');
       }
-    } catch (err: any) {
-      alert('Error: ' + (err.message || 'desconocido'));
+    } catch (err) {
+      alert('Error: ' + (err instanceof Error ? err.message : 'desconocido'));
     } finally {
+      rechargeInFlight.current = false;
       setRecharging(false);
     }
   };

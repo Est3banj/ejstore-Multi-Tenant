@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { db } from '../../services/firebase';
 import { collection, query, where, orderBy, getDocs, doc, getDoc, updateDoc } from 'firebase/firestore';
@@ -21,13 +21,9 @@ const PerfilTab = () => {
   const [showRecharge, setShowRecharge] = useState(false);
   const [emailNotif, setEmailNotif] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [preferenceError, setPreferenceError] = useState('');
 
-  useEffect(() => {
-    loadTransactions();
-    loadPreferences();
-  }, []);
-
-  const loadTransactions = async () => {
+  const loadTransactions = useCallback(async () => {
     if (!customer?.uid) return;
     try {
       const q = query(
@@ -42,27 +38,34 @@ const PerfilTab = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [customer?.uid]);
 
-  const loadPreferences = async () => {
+  const loadPreferences = useCallback(async () => {
     if (!customer?.uid) return;
     try {
       const userDoc = await getDoc(doc(db, 'customers', customer.uid));
       if (userDoc.exists() && userDoc.data().emailNotifications) {
         setEmailNotif(true);
       }
-    } catch (_) {}
-  };
+    } catch { /* Keep the existing opt-out fallback when preferences cannot load. */ }
+  }, [customer?.uid]);
+
+  useEffect(() => {
+    loadTransactions();
+    loadPreferences();
+  }, [loadTransactions, loadPreferences]);
 
   const toggleEmailNotif = async () => {
     if (!customer?.uid) return;
     setSaving(true);
+    setPreferenceError('');
     try {
       const newVal = !emailNotif;
       await updateDoc(doc(db, 'customers', customer.uid), { emailNotifications: newVal });
       setEmailNotif(newVal);
     } catch (e) {
       console.error('Error saving preference:', e);
+      setPreferenceError('No se pudo guardar la preferencia. Intentá de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -76,6 +79,12 @@ const PerfilTab = () => {
 
   return (
     <div className="space-y-6">
+      {customer?.membershipPending && (
+        <p role="status" className="text-white/70">
+          Tus datos de contacto se pueden actualizar. Tu membresía requiere revisión de soporte antes de operar con saldo.
+        </p>
+      )}
+      {preferenceError && <p role="alert" className="text-red-400">{preferenceError}</p>}
       {/* Personal Info */}
       <div className="bg-gray-800 rounded-xl border border-gray-700 p-5 space-y-4">
         <h2 className="text-lg font-semibold text-white flex items-center gap-2">

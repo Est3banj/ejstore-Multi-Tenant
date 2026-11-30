@@ -10,7 +10,7 @@ import {
   limit,
   getDocs,
 } from 'firebase/firestore';
-import { adminDb } from '../../services/firebase';
+import { db } from '../../services/firebase';
 import { User, Mail, Phone, Percent, Wallet, Clock } from 'lucide-react';
 
 interface BalanceTransaction {
@@ -22,8 +22,8 @@ interface BalanceTransaction {
 }
 
 const Perfil = (): JSX.Element => {
-  const { adminUser } = useAuthStore();
-  const uid = adminUser?.uid || '';
+  const { user } = useAuthStore();
+  const uid = user?.uid || '';
   const [resellerData, setResellerData] = useState<{
     name: string;
     email: string;
@@ -43,7 +43,7 @@ const Perfil = (): JSX.Element => {
         if (data) {
           setResellerData({
             name: data.name || '',
-            email: data.email || adminUser?.email || '',
+            email: data.email || user?.email || '',
             phone: data.phone || '',
             balance: data.balance || 0,
             commissionPercent: data.commissionPercent || 0,
@@ -52,7 +52,7 @@ const Perfil = (): JSX.Element => {
 
         try {
           const q = query(
-            collection(adminDb, 'balanceTransactions'),
+            collection(db, 'balanceTransactions'),
             where('customerId', '==', uid),
             orderBy('createdAt', 'desc'),
             limit(20)
@@ -79,7 +79,7 @@ const Perfil = (): JSX.Element => {
       }
     };
     load();
-  }, [uid]);
+  }, [uid, user?.email]);
 
   if (loading) {
     return (
@@ -111,7 +111,7 @@ const Perfil = (): JSX.Element => {
                 {resellerData?.name || 'Subdistribuidor'}
               </h2>
               <p className="text-gray-400 text-sm">
-                {resellerData?.email || adminUser?.email}
+                {resellerData?.email || user?.email}
               </p>
             </div>
           </div>
@@ -248,8 +248,8 @@ const ResellerTelegramSection = () => {
       const result = await generateTelegramToken();
       setToken(result.token);
       setBotUsername(result.botUsername);
-    } catch (e: any) {
-      setError(e.message || 'Error al generar token');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Error al generar token');
       setStatus('unlinked');
     }
   };

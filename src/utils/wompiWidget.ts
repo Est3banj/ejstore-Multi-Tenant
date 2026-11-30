@@ -32,8 +32,8 @@ export function loadWompiWidget(): Promise<void> {
   return scriptPromise;
 }
 
-export function prepareWompiWidget(data: WompiCheckoutResponse, origin: string, tenantId?: string, panel = false) {
-  const url = checkoutWithReturn(data.checkoutUrl, origin, tenantId, panel);
+export function prepareWompiWidget(data: WompiCheckoutResponse, origin: string, tenantId?: string) {
+  const url = checkoutWithReturn(data.checkoutUrl, origin, tenantId);
   const params = new URL(url).searchParams;
   const config: WompiWidgetConfig = {
     publicKey: params.get('public-key') || '', currency: params.get('currency') as 'COP',
@@ -54,7 +54,7 @@ export function prepareWompiWidget(data: WompiCheckoutResponse, origin: string, 
       typed.signature?.integrity !== config.signature.integrity)) throw new Error('Detalle del pago Wompi inválido.');
   const redirect = params.get('redirect-url');
   if (redirect) config.redirectUrl = redirect;
-  const history = new URL(panel ? '/r/historial-recargas' : '/historial-recargas', origin);
+  const history = new URL('/historial-recargas', origin);
   history.searchParams.set('v', tenantId!); history.searchParams.set('wompi_ref', config.reference);
   return { config, url, history: history.href, environment, transactionId: undefined as string | undefined };
 }

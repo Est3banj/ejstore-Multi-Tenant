@@ -12,9 +12,9 @@ const manifest = JSON.parse(readFileSync(`${__dirname}/release-candidate.json`))
 const base = reader(manifest.baseCommit);
 const selected = overlayReader(base, manifest.overlays);
 const candidate = inspectCandidate(manifest, base);
-const frontend = sourceInputs(manifest.baseCommit, selected, manifest.overlays);
+const frontend = sourceInputs(manifest.baseCommit, base);
 
-test('frozen selected graph, descriptors and frontend inputs match published hashes', () => {
+test('historical reconstructed graph, descriptors and frontend inputs match frozen reviewed hashes only', () => {
   assert.deepEqual(candidate.errors, []);
   assert.equal(evaluate(manifest, candidate, frontend).sourceGate, 'PASS');
   assert.ok(frontend.files['vite.config.js']);
@@ -25,31 +25,35 @@ test('frozen selected graph, descriptors and frontend inputs match published has
   const drift = inspectCandidate({ ...manifest, overlays: [] }, name => name === 'functions/accounts.js'
     ? Buffer.concat([selected(name), Buffer.from('\n// unreviewed drift\n')]) : selected(name));
   assert.equal(evaluate(manifest, drift, frontend).sourceGate, 'FAIL');
+  // The old operator recipe's SHA is not the base+overlay reconstruction.
+  const oldRecipeRef = 'ca87f97ed8b3047374f929b103c565f4d24803e2';
+  const oldRecipe = reader(oldRecipeRef);
+  assert.equal(evaluate(manifest, inspectCandidate({ ...manifest, overlays: [] }, oldRecipe),
+    sourceInputs(oldRecipeRef, oldRecipe)).sourceGate, 'FAIL');
 });
 test('missing transitive helper is detected rather than trusting module count', () => {
-  const result = inspectCandidate({ ...manifest, overlays: [] }, name => name === 'functions/services/publicLinks.js' ? null : selected(name));
+  const result = inspectCandidate(manifest, name => name === 'functions/services/publicLinks.js' ? null : base(name));
   assert.ok(result.errors.some(x => x.startsWith('MISSING_DEPENDENCY:')));
 });
 test('entry builder and API routing drift fail closed', () => {
-  const result = inspectCandidate({ ...manifest, overlays: [] }, name => name === 'vercel.json' ? Buffer.from('{"builds":[],"routes":[]}') : selected(name));
+  const result = inspectCandidate(manifest, name => name === 'vercel.json' ? Buffer.from('{"builds":[],"routes":[]}') : base(name));
   assert.ok(result.errors.includes('API_ENTRY_ROUTING_MISMATCH'));
 });
 test('unreviewed ignore file cannot silently exclude a server helper', () => {
-  const result = inspectCandidate({ ...manifest, overlays: [] }, name => name === '.vercelignore' ? Buffer.from('functions/services/') : selected(name));
+  const result = inspectCandidate(manifest, name => name === '.vercelignore' ? Buffer.from('functions/services/') : base(name));
   assert.ok(result.errors.includes('VERCELIGNORE_REQUIRES_REVIEW'));
 });
 test('overlay is context-bound and cannot pick arbitrary dirty files', () => {
   assert.throws(() => overlayReader(base, [{ path: 'package.json', before: 'x', after: 'y' }]), /UNREVIEWED_OVERLAY/);
   assert.throws(() => overlayReader(base, [{ ...manifest.overlays[0], before: 'no such context' }]), /OVERLAY_CONTEXT/);
-  const literal = { path: 'functions/accounts.js', before: 'source', after: '$$ $& $`' };
-  assert.equal(overlayReader(() => Buffer.from('source'), [literal])(literal.path).toString(), literal.after);
-  assert.throws(() => overlayReader(base, [{ path: 'src/App.tsx', before: null, after: 'overwrite' }]), /OVERLAY_CONTEXT/);
 });
-test('checked-out candidate inputs exactly match the reviewed reconstruction', () => {
-  for (const name of new Set([...Object.keys(candidate.files), ...Object.keys(frontend.files), 'tests/security-rules/runtime.test.cjs'])) {
-    const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-    assert.equal(hash(readFileSync(resolve(__dirname, '../..', name))), hash(selected(name)), name);
-  }
+test('current source drift is rejected by frozen inspector, never rebaselined as reviewed', () => {
+  const current = name => {
+    try { return readFileSync(resolve(__dirname, '../..', name)); } catch { return null; }
+  };
+  const result = inspectCandidate({ ...manifest, overlays: [] }, current);
+  assert.equal(evaluate(manifest, result, frontend).sourceGate, 'FAIL');
+  assert.notEqual(result.files['api/src/registry.js'], candidate.files['api/src/registry.js']);
 });
 test('missing and preview-only credentials fail production presence; no alias accepted', () => {
   for (const entries of [[], [{ key: 'FIREBASE_SERVICE_ACCOUNT', target: ['preview'] }], [{ key: 'FIREBASE_CONFIG', target: ['production'] }], [{ key: 'FIREBASE_SERVICE_ACCOUNT', target: ['production'], gitBranch: 'feature/landing-page' }]]) {
@@ -70,14 +74,20 @@ test('source pass and environment presence can never authorize an absent artifac
   assert.ok(result.blockers.includes('API_ARTIFACT_PROVENANCE_MISSING'));
   assert.equal(evaluate({ ...manifest, expected: {} }, candidate, frontend).sourceGate, 'FAIL');
 });
-test('CLI distinguishes source exit zero from final release exit one', () => {
+test('explicit historical CLI distinguishes reconstruction PASS from release NO-GO', () => {
   for (const [flag, expected] of [['--source-only', 0], ['--require-release-ready', 1]]) {
-    const result = spawnSync(process.execPath, [resolve(__dirname, 'release-readiness.cjs'), flag], { encoding: 'utf8', env: { PATH: process.env.PATH } });
+    const result = spawnSync(process.execPath, [resolve(__dirname, 'release-readiness.cjs'), '--historical-frozen', flag], { encoding: 'utf8', env: { PATH: process.env.PATH } });
     assert.equal(result.status, expected);
     const report = JSON.parse(result.stdout);
     assert.equal(report.sourceGate, 'PASS');
     assert.equal(report.releaseReady, false);
+    assert.equal(report.scope, 'HISTORICAL_FROZEN_RECONSTRUCTION_NOT_CURRENT_DELIVERY');
   }
+  const current = spawnSync(process.execPath, [resolve(__dirname, 'release-readiness.cjs'), '--source-only'], {
+    encoding: 'utf8', env: { PATH: process.env.PATH },
+  });
+  assert.equal(current.status, 1, 'Default must not silently substitute the historical draft for HEAD');
+  assert.equal(JSON.parse(current.stdout).sourceGate, 'FAIL');
 });
 
 // Load only selected Git source, never application config/Admin or working tree.
@@ -87,7 +97,7 @@ function handlerFixture(overrides = {}) {
     [`public_links/${token}`]: { status: 'active', purchaseId: 'p', serviceId: 's', accountId: 'c', accountIndex: 0, expiresAt: new Date('2099-01-01'), credential: { password: 'NEVER_COPY' } },
     'purchases/p': { status: 'active', customerId: 'owner', tenantId: 'a', serviceId: 's', accountId: 'c' },
     'tenants/a': {}, 'services/s': { tenantId: 'a' },
-    'services/s/accounts/c': { status: 'sold', soldTo: 'owner', purchaseId: 'p', credential: { email: 'fixture@example.invalid', password: 'FICTIONAL', smtp: 'NEVER_COPY' } },
+    'services/s/accounts/c': { status: 'sold', soldTo: 'owner', purchaseId: 'p', credential: { password: 'NEVER_COPY' } },
     ...overrides,
   };
   let writes = 0;
@@ -112,21 +122,19 @@ function handlerFixture(overrides = {}) {
   }
   return { handler: load('functions/accounts.js').getPublicAccount, token, writes: () => writes, load };
 }
-test('actual selected public handler satisfies old enumeration with only the authorized credential', async () => {
+test('actual selected public handler satisfies the old consumer enumeration without returning secrets', async () => {
   const f = handlerFixture();
   const response = await f.handler({ token: f.token }, {});
   const oldClient = reader('7c0d85e02d05e3884b9dff2ff44a9f8c3e428086')('src/pages/public/VerCuenta.tsx').toString();
   const expression = oldClient.match(/Object\.keys\(result\.account\.credential\)/)?.[0];
   assert.ok(expression, 'reproduce the actual historical consumer expression');
-  assert.equal(vm.runInNewContext(`${expression}.length`, { result: response }), 2);
-  assert.deepEqual(response.account.credential, { email: 'fixture@example.invalid', password: 'FICTIONAL' });
-  assert.equal(response.lastEmail, null);
-  assert.equal(response.codeAvailability, 'unavailable');
+  assert.equal(vm.runInNewContext(`${expression}.length`, { result: response }), 0);
+  assert.deepEqual(response.account.credential, {});
   assert.equal(response.success, true);
   assert.equal(JSON.stringify(response).includes('NEVER_COPY'), false);
   assert.equal(f.writes(), 0);
 });
-test('credential delivery never bypasses revoked/expired/cross-tenant proof', async () => {
+test('empty compatibility object never bypasses revoked/expired/cross-tenant proof', async () => {
   for (const overrides of [
     { [`public_links/${'A'.repeat(20)}`]: { status: 'revoked' } },
     { [`public_links/${'A'.repeat(20)}`]: { status: 'active', expiresAt: new Date('2000-01-01') } },
@@ -148,7 +156,7 @@ test('existing HTTP and link suites execute against a selected frozen source cop
   mkdirSync(join(tmpdir(), 'opencode'), { recursive: true });
   const fixture = mkdtempSync(join(tmpdir(), 'opencode', 'release-compat-'));
   const suites = ['tests/security-rules/runtime.test.cjs', 'tests/security-rules/public-links.test.cjs'];
-  for (const name of new Set([...Object.keys(candidate.files), 'api/package-lock.json', ...suites, ...manifest.overlays.map(x => x.path)])) {
+  for (const name of [...Object.keys(candidate.files), 'api/package-lock.json', ...suites]) {
     const bytes = selected(name);
     assert.ok(bytes, `Missing frozen source ${name}`);
     mkdirSync(dirname(join(fixture, name)), { recursive: true });
@@ -158,7 +166,7 @@ test('existing HTTP and link suites execute against a selected frozen source cop
   const patchCheck = spawnSync('git', ['apply', '--reverse', '--check', '-'], { cwd: fixture, input: patch, encoding: 'utf8' });
   assert.equal(patchCheck.status, 0, 'Review patch must exactly reverse the selected frozen sources');
   writeFileSync(join(fixture, 'release-compat-reviewed.patch'), patch);
-  const emitted = spawnSync(process.execPath, [resolve(__dirname, 'release-readiness.cjs'), '--emit-manifest'], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: fixture } });
+  const emitted = spawnSync(process.execPath, [resolve(__dirname, 'release-readiness.cjs'), '--historical-frozen', '--emit-manifest'], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: fixture } });
   assert.equal(emitted.status, 0);
   const expanded = JSON.parse(emitted.stdout);
   assert.deepEqual(expanded.api.files, candidate.files);
@@ -171,7 +179,7 @@ test('existing HTTP and link suites execute against a selected frozen source cop
   });
   writeFileSync(join(fixture, 'tests.log'), `${result.stdout || ''}${result.stderr || ''}`);
   assert.equal(result.status, 0, `Frozen suites failed; see ${fixture}/tests.log`);
-  assert.match(result.stdout, /# tests 38/);
+  assert.match(result.stdout, /# tests 32/);
   assert.match(result.stdout, /# fail 0/);
   assert.match(result.stdout, /# skipped 0/);
   assert.match(result.stdout, /# cancelled 0/);

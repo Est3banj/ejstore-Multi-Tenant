@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../../store/authStore';
 import { collection, query, where, orderBy, getDocs, doc, getDoc } from 'firebase/firestore';
-import { adminDb } from '../../services/firebase';
+import { db } from '../../services/firebase';
 import { updateTicket } from '../../services/marketplace';
 import {
   MessageSquare,
@@ -40,8 +40,8 @@ const STATUS_CONFIG: Record<string, { className: string; label: string; icon: ty
 };
 
 const MisReportes = (): JSX.Element => {
-  const { adminUser } = useAuthStore();
-  const uid = adminUser?.uid || '';
+  const { user } = useAuthStore();
+  const uid = user?.uid || '';
   const [tickets, setTickets] = useState<TicketData[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<TicketData | null>(null);
@@ -54,7 +54,7 @@ const MisReportes = (): JSX.Element => {
       setLoading(true);
       try {
         const q = query(
-          collection(adminDb, 'tickets'),
+          collection(db, 'tickets'),
           where('userId', '==', uid),
           orderBy('createdAt', 'desc')
         );
@@ -89,7 +89,7 @@ const MisReportes = (): JSX.Element => {
 
   const loadWhatsApp = async (tenantId: string) => {
     try {
-      const tenantSnap = await getDoc(doc(adminDb, 'tenants', tenantId));
+      const tenantSnap = await getDoc(doc(db, 'tenants', tenantId));
       if (tenantSnap.exists()) {
         const num = tenantSnap.data().whatsappNumber || '';
         setWhatsappNumber(num);
@@ -114,7 +114,7 @@ const MisReportes = (): JSX.Element => {
       const newList = tickets.map((t) =>
         t.id === selected.id ? { ...t, status: 'closed' as const } : t
       );
-      setTickets(newList as any);
+      setTickets(newList);
     } catch (err) {
       console.error('Error confirming resolution:', err);
     } finally {

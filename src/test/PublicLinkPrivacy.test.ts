@@ -1,6 +1,9 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { sdk } from '../../tests/security-frontend/sdk-boundary';
 import { getAnalytics } from 'firebase/analytics';
+
+beforeEach(() => vi.stubEnv('VITE_FIREBASE_MEASUREMENT_ID', 'synthetic-measurement'));
+afterEach(() => vi.unstubAllEnvs());
 
 it('direct capability URLs never initialize analytics or forward events, including query-token aliases', async () => {
   const previous = window.location.href;
@@ -32,7 +35,7 @@ it('SPA entry suppresses explicit events even after leaving the capability route
   window.history.pushState({}, '', '/catalogo');
   firebase.logAnalyticsEvent('page_view');
   expect(sdk.logEvent).toHaveBeenCalledOnce();
-  expect((window as any)['ga-disable-synthetic-measurement']).toBe(true);
+  expect((window as unknown as Record<string, unknown>)['ga-disable-synthetic-measurement']).toBe(true);
 });
 
 it('navigation during the async support check prevents late SDK initialization', async () => {

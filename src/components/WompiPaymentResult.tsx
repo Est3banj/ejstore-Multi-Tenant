@@ -1,6 +1,6 @@
 import { useLayoutEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { formatWompiAmount } from './WompiAmounts';
+import { formatWompiAmount } from '../types/wompi';
 import { RechargeResultContent } from './RechargeResultContent';
 
 export type WompiFinalStatus = 'approved' | 'sandbox_approved' | 'rejected';

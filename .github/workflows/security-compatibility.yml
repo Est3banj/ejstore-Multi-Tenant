@@ -71,6 +71,9 @@ jobs:
           npm ci --prefix tests/security-rules --ignore-scripts --no-audit --no-fund
           npm ci --prefix tests/security-frontend --ignore-scripts --no-audit --no-fund
           npm ci --prefix tests/security-p0 --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix api --ignore-scripts --no-audit --no-fund
+          npm ci --prefix functions --ignore-scripts --no-audit --no-fund
           printf '%s\n' "$GITHUB_WORKSPACE/tests/security-tools/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Prepare official Firestore emulator runtime (download only)
@@ -80,33 +83,16 @@ jobs:
           firebase setup:emulators:firestore --project demo-ejstore-rules-stage1 --config firebase.security-rules.json --non-interactive
           test -f "$HOME/.cache/firebase/emulators/cloud-firestore-emulator-v1.20.4.jar"
 
-      - name: Candidate rules gate (not historical baseline)
-        run: node tests/security-rules/manual-validation.mjs candidate
+      - name: Legacy metadata and cleanup gate (offline plus isolated emulator)
+        run: node tests/security-rules/legacy-link-ci.mjs
 
-      - name: Handler and exact registry gate
-        run: node tests/security-rules/manual-validation.mjs handlers
-
-      - name: P0 regressions against real demo Firestore and Auth emulators
-        run: node tests/security-p0/run.mjs
-
-      - name: Frontend compatibility gate
-        run: node tests/security-rules/manual-validation.mjs frontend
-
-      - name: Real Express HTTP runtime gate (synthetic Admin boundaries)
-        run: node tests/security-rules/manual-validation.mjs runtime
-
-      - name: Selective legacy notification events (synthetic SDK and transports)
-        run: node --require ./tests/security-rules/loopback-only.cjs --test tests/security-rules/notification-events.test.cjs
-
-      - name: Read-only readiness inspection (release remains blocked)
-        run: node tests/security-rules/manual-validation.mjs readiness
-
-      - name: Frozen candidate source gate and explicit release NO-GO
-        run: node tests/security-rules/release-source-ci.cjs
+      - name: Vercel source gates (selected lint, static checks, API, backend, P0, membership, compatibility)
+        run: npm run validate:vercel
 
       - name: Validation complete — release remains NO-GO
         run: |
-          printf '\nAPI preflight (7 regressions), locked production cold start (52 real handlers), candidate (31), handlers/registry/public links (29), P0 + optional Wompi (78 emulator regressions), frontend (238 across all three configured projects, including historical contracts), App TypeScript/import closure, HTTP runtime (23), selective notification events (5) and readiness inspection passed.\n' >> "$GITHUB_STEP_SUMMARY"
-          printf 'Frozen candidate: 14 validator tests including 23 HTTP + 15 public links; exact checked-out source hashes PASS, releaseReady=false, final release exit 1 asserted.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '\nGlobal/selected lint (zero errors/warnings), typecheck, API, reviewed backend selector, active membership/inventory/preference rules, candidate/recharge rules, handlers, P0/Wompi, frontend contracts and root suite, HTTP runtime, source events and readiness inspection passed. Historical frozen inspector regression includes negative current drift; no artifact/release readiness is implied.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'Baseline characterization was not run as a security gate.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Legacy metadata/planner/cleanup: 44 offline tests + 2 isolated synthetic emulator tests; no production cleanup transport.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Selective Firestore events: 5 source contracts; Firebase SDK registration is synthetic, packaged cold start remains unverified.\n' >> "$GITHUB_STEP_SUMMARY"
           printf 'NO-GO: API/frontend artifacts, provenance, staging/domain matrix, legacy and historical compatibility still require separate verification and authorization.\n' >> "$GITHUB_STEP_SUMMARY"

@@ -2,6 +2,7 @@ const { createModuleLogger, setTenantContext, setUserContext } = require('./conf
 const { HttpsError } = require('./services/httpsError');
 const { processPurchase, processBulkPurchase } = require('./services/purchaseService');
 const { requireVerifiedClient } = require('./services/authVerification');
+const { requireCustomerActorTenant, assertTenantScope } = require('./services/customerMembership');
 
 const log = createModuleLogger('purchases');
 
@@ -25,6 +26,8 @@ async function processPurchaseHandler(data, context) {
     throw new HttpsError('invalid-argument', 'serviceId y tenantId son requeridos');
   }
 
+  assertTenantScope(context, await requireCustomerActorTenant(context), tenantId);
+
   try {
     childLog.info('Processing purchase');
     const startTime = Date.now();
@@ -35,6 +38,7 @@ async function processPurchaseHandler(data, context) {
       customerId: uid,
       customerEmail: context.auth.token.email,
       idempotencyKey,
+      context,
     });
 
     const latencyMs = Date.now() - startTime;
@@ -62,6 +66,7 @@ async function processPurchaseHandler(data, context) {
         : `✅ Compra exitosa. ¡Disfrutá ${result.serviceName}!`,
     };
   } catch (error) {
+    if (error instanceof HttpsError) throw error;
     const errorMap = {
       'SERVICE_EXHAUSTED': { code: 'failed-precondition', msg: 'Servicio agotado, contacta al administrador' },
       'CUSTOMER_NOT_FOUND': { code: 'not-found', msg: 'Cliente no encontrado' },
@@ -101,6 +106,8 @@ async function processBulkPurchaseHandler(data, context) {
     childLog.warn('Missing required parameters');
     throw new HttpsError('invalid-argument', 'serviceId, tenantId y quantity son requeridos');
   }
+
+  assertTenantScope(context, tenantId);
 
   try {
     childLog.info('Processing bulk purchase');

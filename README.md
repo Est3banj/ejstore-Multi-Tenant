@@ -1,5 +1,18 @@
 # EJStore - Plataforma Multi-Tenant de Servicios Digitales
 
+## Estado de entrega y validación local
+
+Compute HTTP: **Vercel**, entry `api.cjs`; `functions/` contiene handlers compartidos,
+no una unidad desplegable Cloud Functions. Firebase provee Auth, datos, Storage y
+Hosting de la SPA. `events/` conserva su receta independiente y no es dependencia
+del camino Vercel. Los workflows son manuales; publicación deshabilitada.
+
+Ver [cierre de entrega](docs/delivery-closure.md) para Node 22, Java/emuladores,
+selección versionable, comandos y bloqueos. `npm run validate:vercel` valida fuentes;
+no certifica un release. `npm run lint` sigue siendo requisito global independiente.
+`npm run test:e2e` ejecuta Playwright opt-in y falla si falta entorno o hay skips;
+`npm run diagnostic:e2e:frozen` sólo describe el archivo histórico Cypress.
+
 Plataforma web moderna para venta de servicios digitales y streaming con soporte multi-tenant. Un solo código, múltiples tiendas independientes.
 
 ## 🏢 Arquitectura Multi-Tenant
@@ -54,7 +67,7 @@ Cada tienda tiene:
 ## 🛠️ Tecnologías
 
 - **React 18** con Vite 5
-- **Firebase** (Auth, Firestore, Storage, Functions)
+- **Firebase** (Auth, Firestore, Storage, Hosting) + **Vercel** (API HTTP)
 - **TailwindCSS**
 - **Framer Motion**
 - **React Router**
@@ -478,15 +491,13 @@ Cada tienda puede configurar su propio webhook de Discord para recibir notificac
 
 **Configuración:** Settings → Notificaciones por Discord → Ingresar URL → Probar (guarda automático)
 
-### Telegram (feature flag deshabilitado)
+### Telegram y API HTTP
 
-El código de Telegram está intacto pero deshabilitado vía:
-```bash
-firebase functions:config:set notifications.enable_telegram="true"
-firebase deploy --only functions
-```
-
-## ☁️ Cloud Functions (12 funciones)
+La configuración servidor se describe en `api/.env.example` y `docs/local-dev.md`.
+No usar `functions:config:set` ni desplegar `functions/` desde este repositorio.
+El inventario autoritativo de endpoints/auth está en `api/src/registry.js`.
+La siguiente tabla es referencia histórica de nombres, no receta de despliegue;
+`migrateCustomersTenantId` está excluido (404), sin backfill aprobado.
 
 | Función | Tipo | Descripción |
 |---------|------|-------------|
@@ -503,11 +514,11 @@ firebase deploy --only functions
 | `testDiscordWebhook` | callable | Probar webhook de Discord |
 | `telegramWebhook` | onRequest | Webhook para bot de Telegram |
 
-### Despliegue de Functions
-```bash
-firebase deploy --only functions
-firebase deploy --only functions:notifyPrizeWon  # Función específica
-```
+### Unidad de release
+
+API Vercel + SPA Hosting con `VITE_API_URL` explícito + reglas compatibles,
+con gates y autorización separados. La receta independiente `events/` no se
+incluye en ese camino. Ver `docs/delivery-closure.md`.
 
 ## 🔐 Sesiones Aisladas (Admin vs Cliente)
 

@@ -1,32 +1,17 @@
 import assert from 'node:assert/strict';
-import { readBaseline } from './baseline.mjs';
+import { readTicketRules } from './ticket-policy.mjs';
 
 // CONTRACT candidate only, constructed in memory from the hash-pinned audit
-// baseline. NOT referenced by firebase.json or deployable as a rules file.
+// baseline plus reviewed ticket hardening. NOT referenced by firebase.json.
 // Promote only after the compatibility gates in STAGE2.md have been met.
 export async function readCandidate() {
-  let rules = await readBaseline();
+  let rules = await readTicketRules();
   const replaceOnce = (from, to) => {
     assert.equal(rules.split(from).length, 2, 'Candidate baseline anchor must occur exactly once');
     rules = rules.replace(from, to);
   };
-  replaceOnce(`      allow read: if (
-        (request.auth == null && resource.data.status == 'available') ||
-        (request.auth != null && (
-          resource.data.status == 'available' ||
-          resource.data.soldTo == request.auth.uid ||
-          isSuperadmin() ||
-          (isAdmin() && isTenantAdminFor(get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId))
-        ))
-      );`, `      allow read: if request.auth != null && (
-        (resource.data.status == 'sold' && resource.data.get('soldTo', null) == request.auth.uid) ||
-        isSuperadmin() ||
-        (isAdmin() && isTenantAdminFor(get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId))
-      );`);
-  replaceOnce(`          isAdmin() ||
-          resource.data.soldTo == request.auth.uid`, `          isSuperadmin() ||
-          (isAdmin() && isTenantAdminFor(get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId)) ||
-          (resource.data.status == 'sold' && resource.data.get('soldTo', null) == request.auth.uid)`);
+  // Credential reads are already closed in active rules; remaining CONTRACT
+  // changes below are still in-memory only (profile writes and bearer links).
   replaceOnce(`        allow create: if request.auth != null && isAdmin();`, `        allow create: if request.auth != null && (
           isSuperadmin() ||
           (isAdmin() && isTenantAdminFor(get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId))

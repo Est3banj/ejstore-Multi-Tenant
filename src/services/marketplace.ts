@@ -295,7 +295,7 @@ export const createDiamondOrder = async (data: CreateDiamondOrderRequest): Promi
 
 export const processDiamondOrder = async (data: ProcessDiamondOrderRequest): Promise<ProcessDiamondOrderResponse> => {
   try {
-    const result = await customAdminCallable<ProcessDiamondOrderResponse>('processDiamondOrder', data);
+    const result = await customCallable<ProcessDiamondOrderResponse>('processDiamondOrder', data);
     return result.data;
   } catch (error) {
     console.error('Error processing diamond order:', error);
@@ -412,14 +412,16 @@ export const createTicket = async (data: Omit<Ticket, 'id' | 'createdAt' | 'upda
     const cleanData = Object.fromEntries(
       Object.entries(data).filter(([_, v]) => v !== undefined)
     );
-    const docRef = await addDoc(collection(db, 'tickets'), {
-      ...cleanData,
-      status: 'open',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    customCallable('onTicketCreated', { ticketId: docRef.id }).catch(() => {});
-    return docRef.id;
+    // Allocate locally without writing: keep the same key on a transport retry
+    // of this submission so the server can return the committed ticket.
+    const ticketId = doc(collection(db, 'tickets')).id;
+    const submit = () => customCallable<{ ticketId: string }>('createTicket', { ...cleanData, ticketId });
+    try {
+      return (await submit()).data.ticketId;
+    } catch (error) {
+      if (!['functions/unavailable', 'functions/deadline-exceeded'].includes((error as { code?: string }).code || '')) throw error;
+      return (await submit()).data.ticketId;
+    }
   } catch (error) {
     console.error('Error creating ticket:', error);
     throw error;
@@ -453,16 +455,20 @@ export const updateTicket = async (
   data: { status?: 'open' | 'resolved' | 'closed'; adminNotes?: string; newCredentials?: Record<string, string> },
   _db?: Firestore
 ): Promise<void> => {
-  const { doc, updateDoc, serverTimestamp } = await import('firebase/firestore');
-  const { db } = await import('./firebase');
-  const dbInstance = _db || db;
-  const ticketRef = doc(dbInstance, 'tickets', ticketId);
-  await updateDoc(ticketRef, {
-    ...data,
-    updatedAt: serverTimestamp(),
-  });
-  if (data.status === 'resolved') {
-    customAdminCallable('onTicketUpdated', { ticketId }).catch(() => {});
+  if (data.newCredentials) {
+    const credentials = data.newCredentials;
+    await customCallable('updateTicketCredentials', {
+      ticketId,
+      newEmail: credentials.email,
+      newPassword: credentials.password,
+      newProfileName: credentials.profileName,
+      newProfilePin: credentials.profilePin,
+    });
+  }
+  if (data.status === 'closed') {
+    await customCallable('closeTicket', { ticketId });
+  } else if (data.status !== undefined || data.adminNotes !== undefined) {
+    await customCallable('adminUpdateTicket', { ticketId, status: data.status, adminNotes: data.adminNotes });
   }
 };
 
@@ -530,19 +536,21 @@ export const createReseller = async (data: {
   phone?: string;
   commissionPercent?: number;
 }): Promise<CreateResellerResponse> => {
-  const result = await customAdminCallable<CreateResellerResponse>('createReseller', data);
+  const result = await customCallable<CreateResellerResponse>('createReseller', data);
   return result.data;
 };
 
 // TEMPORAL: eliminar distribuidor por email
 export const adminDeleteResellerByEmail = async (email: string): Promise<{ success: boolean; message: string }> => {
-  const result = await customAdminCallable<{ success: boolean; message: string }>('adminDeleteResellerByEmail', { email });
+  const result = await customCallable<{ success: boolean; message: string }>('adminDeleteResellerByEmail', { email });
   return result.data;
 };
 
 export const loadResellerBalance = async (data: {
   resellerId: string;
   amount: number;
+  requestId: string;
+  tenantId?: string;
 }): Promise<LoadResellerBalanceResponse> => {
   const result = await customAdminCallable<LoadResellerBalanceResponse>('loadResellerBalance', data);
   return result.data;
@@ -554,7 +562,7 @@ export const processBulkPurchase = async (data: {
   quantity: number;
   customerName?: string;
 }): Promise<ProcessBulkPurchaseResponse> => {
-  const result = await customAdminCallable<ProcessBulkPurchaseResponse>('processBulkPurchase', data);
+  const result = await customCallable<ProcessBulkPurchaseResponse>('processBulkPurchase', data);
   return result.data;
 };
 
@@ -567,10 +575,10 @@ export const getResellers = async (tenantId: string): Promise<Reseller[]> => {
   return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Reseller));
 };
 
-export const getResellerById = async (resellerId: string, _db?: Firestore): Promise<Reseller | null> => {
+export const getResellerById = async (resellerId: string): Promise<Reseller | null> => {
   const { doc, getDoc } = await import('firebase/firestore');
   const { db: dbInstance } = await import('./firebase');
-  const docRef = doc(_db || dbInstance, 'resellers', resellerId);
+  const docRef = doc(dbInstance, 'resellers', resellerId);
   const docSnap = await getDoc(docRef);
   if (docSnap.exists()) return { id: docSnap.id, ...docSnap.data() } as Reseller;
   return null;
@@ -586,12 +594,12 @@ export const saveEmailConfig = async (data: {
   port: number;
   docId?: string;
 }): Promise<SaveEmailConfigResponse> => {
-  const result = await customAdminCallable<SaveEmailConfigResponse>('saveEmailConfig', data);
+  const result = await customCallable<SaveEmailConfigResponse>('saveEmailConfig', data);
   return result.data;
 };
 
 export const getEmailConfig = async (tenantId: string, docId?: string): Promise<GetEmailConfigResponse> => {
-  const result = await customAdminCallable<GetEmailConfigResponse>('getEmailConfig', {
+  const result = await customCallable<GetEmailConfigResponse>('getEmailConfig', {
     tenantId,
     docId: docId || 'emailConfig',
   });
@@ -599,7 +607,7 @@ export const getEmailConfig = async (tenantId: string, docId?: string): Promise<
 };
 
 export const checkEmailStatus = async (tenantId: string, docId?: string): Promise<CheckEmailStatusResponse> => {
-  const result = await customAdminCallable<CheckEmailStatusResponse>('checkEmailStatus', {
+  const result = await customCallable<CheckEmailStatusResponse>('checkEmailStatus', {
     tenantId,
     docId: docId || 'emailConfig',
   });
@@ -609,12 +617,12 @@ export const checkEmailStatus = async (tenantId: string, docId?: string): Promis
 // ─── Telegram ──────────────────────────────────────────────────────────────
 
 export const generateTelegramToken = async (): Promise<GenerateTelegramTokenResponse> => {
-  const result = await customAdminCallable<GenerateTelegramTokenResponse>('generateTelegramToken', {});
+  const result = await customCallable<GenerateTelegramTokenResponse>('generateTelegramToken', {});
   return result.data;
 };
 
 export const checkTelegramStatus = async (): Promise<CheckTelegramStatusResponse> => {
-  const result = await customAdminCallable<CheckTelegramStatusResponse>('checkTelegramStatus', {});
+  const result = await customCallable<CheckTelegramStatusResponse>('checkTelegramStatus', {});
   return result.data;
 };
 
@@ -627,12 +635,12 @@ export const updateTicketCredentials = async (data: {
   newProfileName?: string;
   newProfilePin?: string;
 }): Promise<UpdateTicketCredentialsResponse> => {
-  const result = await customAdminCallable<UpdateTicketCredentialsResponse>('updateTicketCredentials', data);
+  const result = await customCallable<UpdateTicketCredentialsResponse>('updateTicketCredentials', data);
   return result.data;
 };
 
 export const adminUpdateTicket = async (data: Record<string, unknown>): Promise<{ success: boolean }> => {
-  const result = await customAdminCallable<{ success: boolean }>('adminUpdateTicket', data);
+  const result = await customCallable<{ success: boolean }>('adminUpdateTicket', data);
   return result.data;
 };
 
@@ -648,7 +656,7 @@ export const testEmailConnection = async (data: {
   host: string;
   port: number;
 }): Promise<TestEmailConnectionResponse> => {
-  const result = await customAdminCallable<TestEmailConnectionResponse>('testEmailConnection', data);
+  const result = await customCallable<TestEmailConnectionResponse>('testEmailConnection', data);
   return result.data;
 };
 
@@ -661,15 +669,15 @@ export const getRechargeHistory = async (panel = false): Promise<GetRechargeHist
 // ─── SMTP ──────────────────────────────────────────────────────────────────
 
 export const saveSmtpConfig = async (data: SmtpConfig): Promise<void> => {
-  await customAdminCallable<void>('saveSmtpConfig', data);
+  await customCallable<void>('saveSmtpConfig', data);
 };
 
 export const getSmtpConfig = async (): Promise<SmtpConfig | null> => {
-  const result = await customAdminCallable<SmtpConfig | null>('getSmtpConfig', {});
+  const result = await customCallable<SmtpConfig | null>('getSmtpConfig', {});
   return result.data;
 };
 
 export const sendTestEmail = async (): Promise<{ success: boolean; message: string }> => {
-  const result = await customAdminCallable<{ success: boolean; message: string }>('sendTestEmail', {});
+  const result = await customCallable<{ success: boolean; message: string }>('sendTestEmail', {});
   return result.data;
 };

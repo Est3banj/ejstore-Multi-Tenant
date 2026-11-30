@@ -31,6 +31,7 @@ export function WompiSettings({ tenantId }: { tenantId?: string | null }) {
   const [message, setMessage] = useState('');
   useEffect(() => {
     let active = true;
+    const epoch = generation;
     generation.current++;
     setReady(false); setBusy(false); setKeys(emptyKeys); setEnabled(false); setMessage('');
     setFeePolicies({ test: { ...defaultPolicy }, prod: { ...defaultPolicy } });
@@ -45,7 +46,7 @@ export function WompiSettings({ tenantId }: { tenantId?: string | null }) {
         }
         setKeys({ ...emptyKeys, publicKey: result.data.publicKey }); setReady(true);
       }).catch(() => { if (active) setMessage('No se pudo consultar la configuración Wompi.'); });
-    return () => { active = false; generation.current++; };
+    return () => { active = false; epoch.current++; };
   }, [tenantId]);
   const save = async () => {
     const policies = { test: { ...feePolicies.test }, prod: { ...feePolicies.prod } };

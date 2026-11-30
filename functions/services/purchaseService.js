@@ -9,13 +9,16 @@ const {
 const { sendPurchaseNotifications } = require('./notificationService');
 const { 
   recordPurchaseLatency, 
-  recordPurchaseSuccess, 
-  recordPurchaseError 
+  recordPurchaseSuccess
 } = require('./monitoring');
 const { withIdempotency, validateIdempotencyKey } = require('./idempotencyService');
+const { requireCustomerTenant, requireCustomerActorTenant } = require('./customerMembership');
 
-async function processPurchase({ serviceId, tenantId, customerId, customerEmail, hasCodeExtraction, idempotencyKey }) {
+async function processPurchase({ serviceId, tenantId, customerId, customerEmail, idempotencyKey, context }) {
   const startTime = Date.now();
+  const membership = transaction => context?.auth?.uid === customerId
+    ? requireCustomerActorTenant(context, transaction) : requireCustomerTenant(customerId, transaction);
+  if (await membership() !== tenantId) throw new Error('PERMISSION_DENIED');
 
   if (idempotencyKey) {
     const validation = validateIdempotencyKey(idempotencyKey);
@@ -56,6 +59,7 @@ async function processPurchase({ serviceId, tenantId, customerId, customerEmail,
     }
 
     const result = await db.runTransaction(async (transaction) => {
+      if (await membership(transaction) !== tenantId) throw new Error('PERMISSION_DENIED');
       const customerRef = db.collection('customers').doc(customerId);
       const customerDoc = await transaction.get(customerRef);
 

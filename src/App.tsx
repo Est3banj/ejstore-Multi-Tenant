@@ -1,43 +1,52 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import PublicAccountEntry from './components/PublicAccountEntry';
 import { StoreProvider, useAuthStore, useTenantStore } from './store';
+import { detectTenantFromUrl } from './services/tenant';
+import { withTenantParam } from './utils/tenantUrl';
 import MainLayout from './layouts/MainLayout';
 import AdminLayout from './layouts/AdminLayout';
 import ResellerLayout from './layouts/ResellerLayout';
 import ResellerProtectedRoute from './components/ResellerProtectedRoute';
 import ProtectedRoute from './components/ProtectedRoute';
+import { AdminOriginGuard, CustomerOriginGuard } from './components/OriginGuards';
+import { useInactivityLogout } from './hooks/useInactivityLogout';
 import Loader from './components/Loader';
 import NoTenantPage from './components/NoTenantPage';
+import ErrorBoundary from './components/ErrorBoundary';
+import RouteFallback from './components/RouteFallback';
+import ProfileCompletionHost from './components/ProfileCompletionHost';
+import { lazyWithRetry } from './utils/lazyRetry';
+import { logAnalyticsEvent } from './services/firebase';
 
-const LandingPage = lazy(() => import('./pages/LandingPage'));
-const Home = lazy(() => import('./pages/Home'));
-const Product = lazy(() => import('./pages/Product'));
-const Login = lazy(() => import('./pages/admin/Login'));
-const Clientes = lazy(() => import('./pages/admin/Clientes'));
-const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
-const Services = lazy(() => import('./pages/admin/Services'));
-const Banners = lazy(() => import('./pages/admin/Banners'));
-const Terms = lazy(() => import('./pages/admin/Terms'));
-const Settings = lazy(() => import('./pages/admin/Settings'));
-const RouletteSettings = lazy(() => import('./pages/admin/RouletteSettings'));
-const Recharges = lazy(() => import('./pages/admin/Recharges'));
-const PurchaseResult = lazy(() => import('./pages/customer/PurchaseResult'));
-const MisServicios = lazy(() => import('./pages/customer/MisServicios'));
-const Tenants = lazy(() => import('./pages/admin/Tenants'));
-const Admins = lazy(() => import('./pages/admin/Admins'));
-const AdminResellers = lazy(() => import('./pages/admin/AdminResellers'));
-const AdminTickets = lazy(() => import('./pages/admin/AdminTickets'));
-const EmailConfig = lazy(() => import('./pages/admin/EmailConfig'));
-const ResellerDashboard = lazy(() => import('./pages/reseller/ResellerDashboard'));
-const CatalogoMayorista = lazy(() => import('./pages/reseller/CatalogoMayorista'));
-const MisClientes = lazy(() => import('./pages/reseller/MisClientes'));
-const ConsultarCodigo = lazy(() => import('./pages/reseller/ConsultarCodigo'));
-const MisReportes = lazy(() => import('./pages/reseller/MisReportes'));
-const Perfil = lazy(() => import('./pages/reseller/Perfil'));
-const ResellerReportar = lazy(() => import('./pages/reseller/ResellerReportar'));
-const HistorialRecargas = lazy(() => import('./pages/recargas/HistorialRecargas'));
-const VerCuenta = lazy(() => import('./pages/public/VerCuenta'));
+const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
+const Home = lazyWithRetry(() => import('./pages/Home'));
+const Product = lazyWithRetry(() => import('./pages/Product'));
+const Login = lazyWithRetry(() => import('./pages/admin/Login'));
+const Clientes = lazyWithRetry(() => import('./pages/admin/Clientes'));
+const Dashboard = lazyWithRetry(() => import('./pages/admin/Dashboard'));
+const Services = lazyWithRetry(() => import('./pages/admin/Services'));
+const Banners = lazyWithRetry(() => import('./pages/admin/Banners'));
+const Settings = lazyWithRetry(() => import('./pages/admin/Settings'));
+const RouletteSettings = lazyWithRetry(() => import('./pages/admin/RouletteSettings'));
+const Recharges = lazyWithRetry(() => import('./pages/admin/Recharges'));
+const DiamondOrders = lazyWithRetry(() => import('./pages/admin/DiamondOrders'));
+const PurchaseResult = lazyWithRetry(() => import('./pages/customer/PurchaseResult'));
+const MisServicios = lazyWithRetry(() => import('./pages/customer/MisServicios'));
+const Tenants = lazyWithRetry(() => import('./pages/admin/Tenants'));
+const Admins = lazyWithRetry(() => import('./pages/admin/Admins'));
+const AdminResellers = lazyWithRetry(() => import('./pages/admin/AdminResellers'));
+const AdminTickets = lazyWithRetry(() => import('./pages/admin/AdminTickets'));
+const EmailConfig = lazyWithRetry(() => import('./pages/admin/EmailConfig'));
+const ResellerDashboard = lazyWithRetry(() => import('./pages/reseller/ResellerDashboard'));
+const CatalogoMayorista = lazyWithRetry(() => import('./pages/reseller/CatalogoMayorista'));
+const MisClientes = lazyWithRetry(() => import('./pages/reseller/MisClientes'));
+const ConsultarCodigo = lazyWithRetry(() => import('./pages/reseller/ConsultarCodigo'));
+const MisReportes = lazyWithRetry(() => import('./pages/reseller/MisReportes'));
+const Perfil = lazyWithRetry(() => import('./pages/reseller/Perfil'));
+const ResellerReportar = lazyWithRetry(() => import('./pages/reseller/ResellerReportar'));
+const HistorialRecargas = lazyWithRetry(() => import('./pages/recargas/HistorialRecargas'));
+const VerCuenta = lazyWithRetry(() => import('./pages/public/VerCuenta'));
 
 // Hook que combina loading states
 const useAppLoading = () => {
@@ -48,88 +57,252 @@ const useAppLoading = () => {
   return tenantLoading || authLoading || !initialized;
 };
 
+// Montaje del timer de inactividad a nivel app (una sola instancia para
+// ambas surfaces: customer y admin). Debe vivir DENTRO de BrowserRouter
+// (usa useNavigate) y de StoreProvider (la auth ya inicializada).
+const InactivityLogout = (): null => {
+  useInactivityLogout();
+  return null;
+};
+
+// Wrapper components with ErrorBoundary for each layout (as component types for Route element)
+// CustomerOriginGuard es el externo: si este layout se monta en el origin
+// admin, el redirect de origin completo es lo primero (nada pinta en el
+// origin equivocado).
+const MainLayoutWithBoundary = (): React.ReactElement => (
+  <CustomerOriginGuard>
+    <ErrorBoundary fallback={RouteFallback}>
+      <MainLayout />
+    </ErrorBoundary>
+  </CustomerOriginGuard>
+);
+
+const AdminLayoutWithBoundary = (): React.ReactElement => (
+  <ErrorBoundary fallback={RouteFallback}>
+    <AdminLayout />
+  </ErrorBoundary>
+);
+
+const ResellerLayoutWithBoundary = (): React.ReactElement => (
+  <ErrorBoundary fallback={RouteFallback}>
+    <ResellerLayout />
+  </ErrorBoundary>
+);
+
+// GA4: page_view en cada cambio de ruta (SPA). El wrapper es no-op si
+// analytics no está disponible — jamás puede romper el render.
+const PageViewTracker = (): null => {
+  const location = useLocation();
+
+  useEffect(() => {
+    logAnalyticsEvent('page_view', {
+      page_path: location.pathname + location.search,
+      page_title: document.title
+    });
+  }, [location]);
+
+  return null;
+};
+
+// Segmentos del panel reseller /r/<segmento> — deben declararse EXPLÍCITAMENTE
+// en el fallback sin tenant para que no matcheen contra /r/:token (el token
+// dinámico gana ranking sobre cualquier otro segmento dinámico).
+const RESELLER_PANEL_SEGMENTS = [
+  'dashboard',
+  'catalogo',
+  'mis-clientes',
+  'consultar-codigo',
+  'mis-reportes',
+  'perfil',
+  'reportar',
+  'historial-recargas',
+];
+
+// Sincroniza el tenant resuelto con cada cambio de ruta: la URL (?v= / ?tenant= /
+// subdominio) es la fuente de verdad; el tenant de la sesión (admin/reseller) sólo
+// es DEFAULT cuando la URL no pide ninguna tienda. Así back/forward y cambios de
+// ?v= por SPA recargan/cleanan el tenant correcto en lugar de dejar el anterior.
+const TenantUrlSync = (): null => {
+  const location = useLocation();
+
+  useEffect(() => {
+    const urlTenant = detectTenantFromUrl();
+    const { role, userTenantId } = useAuthStore.getState();
+    const authDefault =
+      role === 'admin' || role === 'superadmin' || role === 'reseller' ? userTenantId : null;
+    const desired = urlTenant || authDefault || null;
+    const current = useTenantStore.getState().tenant?.id ?? null;
+
+    if (desired === current) return;
+
+    if (desired) {
+      useTenantStore.getState().loadTenant(desired);
+    } else {
+      useTenantStore.getState().clearTenant();
+    }
+  }, [location]);
+
+  return null;
+};
+
 const PublicRoutes = () => {
   const { loading, tenant, error } = useTenantStore();
   const appLoading = useAppLoading();
   const { role } = useAuthStore();
   const hasTenant = !!tenant;
-  
+  const location = useLocation();
+
   if (loading || appLoading) {
     return <Loader />;
   }
 
-  // Sin tenant en URL: mostrar Landing Page principal
+  // Share links públicos /r/:token — SIN auth, SIN layout, SIN tenant.
+  // Los tokens son 20 chars A-Z0-9 (generateSecureToken(20)), nunca coinciden
+  // con los segmentos estáticos del panel. Deben funcionar también en el apex
+  // sin ?v= (VerCuenta resuelve sólo por token).
+  const publicTokenRoute = (
+    <Route path="/r/:token" element={<VerCuenta />} />
+  );
+
+  // Sin tenant en URL ni sesión: la Landing vive SOLO en `/`. Un deep path
+  // (/mis-servicios, /servicio/:id, …) sin tenant redirige a `/` para que el
+  // URL refleje lo que se muestra en pantalla ( Landing ), no una ruta de tienda.
   if (!hasTenant) {
-    // Si hay error (tenant buscado pero no encontrado), mostrar NoTenantPage
-    if (error) {
-      return <NoTenantPage />;
-    }
-    // Dominio principal sin ?v= : mostrar landing
-    return <LandingPage />;
+    return (
+      <Routes>
+        {/* Panel /r sin tenant y sin sesión → /login (mismo destino que con
+            tenant vía ResellerProtectedRoute); evita que /r/dashboard caiga
+            en /r/:token como "token" */}
+        <Route path="/r" element={<Navigate to="/login" replace />} />
+        {RESELLER_PANEL_SEGMENTS.map((segment) => (
+          <Route
+            key={segment}
+            path={`/r/${segment}`}
+            element={<Navigate to="/login" replace />}
+          />
+        ))}
+        {publicTokenRoute}
+        {error ? (
+          // ?v= apunta a un tenant inexistente: NoTenantPage en cualquier path público
+          <Route
+            path="*"
+            element={
+              <CustomerOriginGuard>
+                <NoTenantPage />
+              </CustomerOriginGuard>
+            }
+          />
+        ) : (
+          <>
+            <Route
+              path="/"
+              element={
+                <CustomerOriginGuard>
+                  <LandingPage />
+                </CustomerOriginGuard>
+              }
+            />
+            <Route
+              path="*"
+              element={<Navigate to={{ pathname: '/', search: location.search }} replace />}
+            />
+          </>
+        )}
+      </Routes>
+    );
   }
+
+  // Declarado SIEMPRE (fuera del condicional de role): React Router v6 prioriza rutas
+  // estáticas sobre dinámicas, así /r/dashboard (y el resto del panel) matchea acá y pasa
+  // por ResellerProtectedRoute → /login si no es reseller, en lugar de caer en /r/:token.
+  const resellerPanelRoute = (
+    <Route path="/r" element={<ResellerProtectedRoute><ResellerLayoutWithBoundary /></ResellerProtectedRoute>}>
+      <Route index element={<Navigate to="dashboard" replace />} />
+      <Route path="dashboard" element={<ResellerDashboard />} />
+      <Route path="catalogo" element={<CatalogoMayorista />} />
+      <Route path="mis-clientes" element={<MisClientes />} />
+      <Route path="consultar-codigo" element={<ConsultarCodigo />} />
+      <Route path="mis-reportes" element={<MisReportes />} />
+      <Route path="perfil" element={<Perfil />} />
+      <Route path="reportar" element={<ResellerReportar />} />
+      <Route path="historial-recargas" element={<HistorialRecargas />} />
+    </Route>
+  );
+
+  const renderResellerRoutes = () => (
+    <>
+      {/* Same return route before/after login, including an expired reseller session. */}
+      <Route path="/historial-recargas" element={<MainLayoutWithBoundary />}>
+        <Route index element={<HistorialRecargas />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/r/dashboard" replace />} />
+    </>
+  );
+
+  const renderClientRoutes = () => (
+    <>
+      <Route path="/" element={<MainLayoutWithBoundary />}>
+        <Route index element={<Home />} />
+        <Route path="servicio/:id" element={<Product />} />
+        <Route path="compra-exitosa/:purchaseId" element={<PurchaseResult />} />
+        <Route path="mis-servicios" element={<MisServicios />} />
+        <Route path="historial-recargas" element={<HistorialRecargas />} />
+      </Route>
+      <Route path="*" element={<Navigate to={withTenantParam('/')} replace />} />
+    </>
+  );
 
   return (
     <Routes>
-      {/* Public token route — SIN auth, SIN layout, primera en orden */}
-      <Route path="/r/:token" element={<VerCuenta />} />
+      {resellerPanelRoute}
+
+      {publicTokenRoute}
 
       {role === 'reseller' ? (
-        <>
-          <Route path="/r" element={<ResellerProtectedRoute><ResellerLayout /></ResellerProtectedRoute>}>
-            <Route index element={<Navigate to="dashboard" replace />} />
-            <Route path="dashboard" element={<ResellerDashboard />} />
-            <Route path="catalogo" element={<CatalogoMayorista />} />
-            <Route path="mis-clientes" element={<MisClientes />} />
-            <Route path="consultar-codigo" element={<ConsultarCodigo />} />
-            <Route path="mis-reportes" element={<MisReportes />} />
-            <Route path="perfil" element={<Perfil />} />
-            <Route path="reportar" element={<ResellerReportar />} />
-            <Route path="historial-recargas" element={<HistorialRecargas panel />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/r/dashboard" replace />} />
-        </>
+        renderResellerRoutes()
       ) : (
-        <>
-          <Route path="/" element={<MainLayout />}>
-            <Route index element={<Home />} />
-            <Route path="servicio/:id" element={<Product />} />
-            <Route path="compra-exitosa/:purchaseId" element={<PurchaseResult />} />
-            <Route path="mis-servicios" element={<MisServicios />} />
-            <Route path="historial-recargas" element={<HistorialRecargas />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </>
+        renderClientRoutes()
       )}
     </Routes>
   );
 };
 
 const AdminRoutes = () => {
+  const renderAdminRoutes = () => (
+    <Route
+      path="/admin"
+      element={
+        // AdminOriginGuard es el externo: las rutas /admin servidas desde el
+        // origin de cliente (apex, www, subdominio de tienda) reescriben a
+        // admin.ejstreaming.shop ANTES del chequeo de auth (sin flash del
+        // panel ni del loader en el origin equivocado).
+        <AdminOriginGuard>
+          <ProtectedRoute>
+            <AdminLayoutWithBoundary />
+          </ProtectedRoute>
+        </AdminOriginGuard>
+      }
+    >
+      <Route path="dashboard" element={<Dashboard />} />
+      <Route path="clientes" element={<Clientes />} />
+      <Route path="services" element={<Services />} />
+      <Route path="banners" element={<Banners />} />
+      <Route path="settings" element={<Settings />} />
+      <Route path="roulette" element={<RouletteSettings />} />
+      <Route path="recargas" element={<Recharges />} />
+      <Route path="pedidos" element={<DiamondOrders />} />
+      <Route path="tenants" element={<Tenants />} />
+      <Route path="admins" element={<Admins />} />
+      <Route path="resellers" element={<AdminResellers />} />
+      <Route path="tickets" element={<AdminTickets />} />
+      <Route path="email-config" element={<EmailConfig />} />
+      <Route index element={<Navigate to="/admin/dashboard" replace />} />
+    </Route>
+  );
+
   return (
     <Routes>
-      <Route
-        path="/admin"
-        element={
-          <ProtectedRoute>
-            <AdminLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route path="dashboard" element={<Dashboard />} />
-        <Route path="clientes" element={<Clientes />} />
-        <Route path="services" element={<Services />} />
-        <Route path="banners" element={<Banners />} />
-        <Route path="terms" element={<Terms />} />
-        <Route path="settings" element={<Settings />} />
-        <Route path="roulette" element={<RouletteSettings />} />
-        <Route path="recargas" element={<Recharges />} />
-        <Route path="tenants" element={<Tenants />} />
-        <Route path="admins" element={<Admins />} />
-        <Route path="resellers" element={<AdminResellers />} />
-        <Route path="tickets" element={<AdminTickets />} />
-        <Route path="email-config" element={<EmailConfig />} />
-        <Route index element={<Navigate to="/admin/dashboard" replace />} />
-      </Route>
+      {renderAdminRoutes()}
     </Routes>
   );
 };
@@ -144,9 +317,16 @@ const AppRoutes = () => {
     return <Login />;
   }
   
-  // /admin/login redirige a /login
+  // /admin/login redirige a /login — pasando por AdminOriginGuard para que
+  // en el apex el bookmark viejo /admin/login caiga también en el origin
+  // admin (es ruta bajo /admin); en el origin admin/localhost sólo hace el
+  // Navigate interno a /login.
   if (location.pathname === '/admin/login') {
-    return <Navigate to="/login" replace />;
+    return (
+      <AdminOriginGuard>
+        <Navigate to="/login" replace />
+      </AdminOriginGuard>
+    );
   }
   
   // Reseller routes take priority over admin/public
@@ -166,6 +346,10 @@ function App() {
     <BrowserRouter>
       <PublicAccountEntry>
       <StoreProvider>
+        <TenantUrlSync />
+        <PageViewTracker />
+        <InactivityLogout />
+        <ProfileCompletionHost />
         <Suspense fallback={<Loader />}>
           <AppRoutes />
         </Suspense>

@@ -8,6 +8,7 @@ import { RechargeModal } from './RechargeModal';
 import UserMenu from './UserMenu';
 import DesktopNav from './DesktopNav';
 import MobileNav from './MobileNav';
+import { withTenantParam } from '../utils/tenantUrl';
 
 const Header = (): JSX.Element => {
   const { settings } = useApp();
@@ -39,7 +40,15 @@ const Header = (): JSX.Element => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('recarga') === '1') {
       setShowRechargeModal(true);
-      window.history.replaceState({}, '', window.location.pathname);
+      // Quitar SÓLO recarga=1, preservando v/tenant (antes replaceState con
+      // pathname solo borraba ?v= y un reload caía en la Landing equivocada)
+      params.delete('recarga');
+      const query = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        window.location.pathname + (query ? `?${query}` : '')
+      );
     }
 
     return () => window.removeEventListener('openRechargeModal', handleOpenRecharge);
@@ -59,7 +68,7 @@ const Header = (): JSX.Element => {
         <nav className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <Link
-              to="/"
+              to={withTenantParam('/')}
               className="flex items-center space-x-3"
               onClick={handleLogoClick}
             >
@@ -77,8 +86,9 @@ const Header = (): JSX.Element => {
             <UserMenu variant="desktop" onRecharge={() => setShowRechargeModal(true)} />
 
             <button
-              className="md:hidden text-white"
+              className="md:hidden p-2 text-white"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
             >
               {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>

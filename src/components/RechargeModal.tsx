@@ -4,22 +4,22 @@ import { useApp } from '../context/AppContext';
 import { useAuthStore } from '../store/authStore';
 import { useTenantStore } from '../store';
 import { motion, AnimatePresence } from 'framer-motion';
-import { customCallable, customAdminCallable } from '../services/apiClient';
-import { auth, adminAuth, db, logAnalyticsEvent } from '../services/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { customCallable } from '../services/apiClient';
+import { logAnalyticsEvent } from '../services/firebase';
 import { isValidPhone } from '../utils/validation';
 import { withTenantParam } from '../utils/tenantUrl';
 import { X, QrCode, CreditCard, CheckCircle2 } from 'lucide-react';
 import type { CheckRechargePaymentResponse } from '../types/marketplace';
-import { WompiPaymentOption, hasRecentWompiPayment, type WompiAvailability } from './WompiPaymentOption';
-import { WompiAmounts, formatWompiAmount, type WompiFeeQuote } from './WompiAmounts';
+import { WompiPaymentOption, type WompiAvailability } from './WompiPaymentOption';
+import { hasRecentWompiPayment } from '../utils/wompiSession';
+import { WompiAmounts, type WompiFeeQuote } from './WompiAmounts';
+import { formatWompiAmount } from '../types/wompi';
 import { RechargeConditions } from './RechargeConditions';
 import type { WompiFinalStatus } from './WompiPaymentResult';
 import { RechargeResultContent } from './RechargeResultContent';
 
 interface RechargeModalProps {
   onClose: () => void;
-  panel?: boolean;
 }
 
 interface PendingRechargeInfo {
@@ -58,32 +58,21 @@ const formatPendingDate = (dateStr: string | null): string => {
   }
 };
 
-export const RechargeModal = ({ onClose, panel = false }: RechargeModalProps) => {
-  const { user, adminUser } = useAuthStore();
-  const tenantId = useTenantStore(state => state.tenant?.id);
-  return <RechargeModalContent key={`${panel}:${(panel ? adminUser : user)?.uid || ''}:${tenantId || ''}`} onClose={onClose} panel={panel} />;
-};
-
-const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) => {
-  const { user: clientUser, adminUser, customer: clientProfile, role } = useAuthStore();
-  const user = panel ? adminUser : clientUser;
-  const customer = !panel && clientProfile?.uid === clientUser?.uid ? clientProfile : null;
-  const callable = panel ? customAdminCallable : customCallable;
-  const firebaseSession = panel ? adminAuth : auth;
+export const RechargeModal = ({ onClose }: RechargeModalProps) => {
+  const { user, customer, role, openProfileCompletion } = useAuthStore();
   const { settings } = useApp();
   const navigate = useNavigate();
   const tenantId = useTenantStore(state => state.tenant?.id);
   const phoneGateActive = !!customer && !(customer.phone || '').trim();
   const [step, setStep] = useState<'select' | 'transfer' | 'confirming' | 'result'>('select');
   const [amount, setAmount] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'transfer' | 'wompi'>(() => hasRecentWompiPayment(user?.uid, role, tenantId, panel) ? 'wompi' : 'transfer');
+  const [paymentMethod, setPaymentMethod] = useState<'transfer' | 'wompi'>(() => hasRecentWompiPayment(user?.uid, role, tenantId, role === 'reseller') ? 'wompi' : 'transfer');
   const [wompiAvailability, setWompiAvailability] = useState<WompiAvailability>('loading');
   useEffect(() => {
     if (wompiAvailability === 'disabled' || wompiAvailability === 'error') setPaymentMethod('transfer');
   }, [wompiAvailability]);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState(customer?.phone || '');
-  const [editingPhone, setEditingPhone] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{msg: string; type: 'error'|'success'} | null>(null);
   const [rechargeResult, setRechargeResult] = useState<{success: boolean; message: string; wompiStatus?: WompiFinalStatus} | null>(null);
@@ -131,28 +120,6 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     }, 3000);
   };
 
-  // The existing customer profile update API, scoped to the default Firebase
-  // identity. No global auth migration or synthetic profile provider is needed.
-  const saveProfilePhone = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const value = phone.trim();
-    if (!customer || !user || panel || !isValidPhone(value)) {
-      showToast('Ingresa un teléfono válido'); return;
-    }
-    setLoading(true);
-    try {
-      await auth.authStateReady();
-      if (auth.currentUser !== user || customer.uid !== user.uid) throw new Error('La sesión cambió. Volvé a iniciar sesión.');
-      await updateDoc(doc(db, 'customers', user.uid), { phone: value });
-      const current = useAuthStore.getState();
-      if (auth.currentUser !== user || current.user !== user || current.customer !== customer) return;
-      current.setCustomer({ ...customer, phone: value });
-      setEditingPhone(false);
-    } catch {
-      if (auth.currentUser === user) showToast('No se pudo guardar el teléfono. Intentá de nuevo.');
-    } finally { if (auth.currentUser === user) setLoading(false); }
-  };
-
   useEffect(() => {
     return () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); };
   }, []);
@@ -181,16 +148,14 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     }
     if (showLoading) setPendingLoading(true);
     try {
-      const capturedUser = firebaseSession.currentUser;
-      const result = await callable<{
-        recharges?: Array<{ id: string; userId?: string; tenantId?: string; status?: string; amount?: number; createdAt?: string | null; feeQuote?: WompiFeeQuote; environment?: string | null }>;
+      const result = await customCallable<{
+        recharges?: Array<{ id: string; userId?: string; status?: string; amount?: number; createdAt?: string | null; feeQuote?: WompiFeeQuote; environment?: string | null }>;
       }>('getRechargeHistory', {});
-      if (firebaseSession.currentUser !== capturedUser) return;
       const recharges = result?.data?.recharges ?? [];
       // Resellers ven en su historial también los pending de sus clientes
       // (resellerId == uid); sólo el pending donde el caller ES el titular
       // (userId == uid) bloquea — mismo scope uid del server (L1).
-      const mine = recharges.find((r) => r?.status === 'pending' && r?.userId === user.uid && r?.tenantId === tenantId);
+      const mine = recharges.find((r) => r?.status === 'pending' && r?.userId === user.uid);
       setPendingRecharge(mine
         ? { rechargeId: mine.id, amount: mine.amount || 0, createdAt: mine.createdAt ?? null, status: 'pending', feeQuote: mine.feeQuote, environment: mine.environment }
         : null);
@@ -207,7 +172,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     if (phoneGateActive) return;
     checkPendingRecharge(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phoneGateActive, user, tenantId, callable]);
+  }, []);
 
   // L3 — refetch del check al volver la pestaña a visible (retornó al sitio).
   // Sólo aplica en el paso inicial: no interrumpe el poll de confirming.
@@ -249,7 +214,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     setLoading(true);
 
     try {
-      const result = await callable<{
+      const result = await customCallable<{
         alreadyPending?: boolean;
         rechargeId?: string;
         amount?: number;
@@ -308,8 +273,10 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     const POLL_INTERVAL = 5000;
     const MAX_POLLS = 24;
     pollCountRef.current = 0;
+    let active = true;
 
     const doPoll = async () => {
+      if (!active) return;
       pollCountRef.current++;
       const currentPoll = pollCountRef.current;
 
@@ -328,7 +295,8 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
       }
 
       try {
-        const result = await callable('checkRechargePayment', { rechargeId, tenantId });
+        const result = await customCallable('checkRechargePayment', { rechargeId, tenantId });
+        if (!active) return;
         const data = result.data as CheckRechargePaymentResponse;
 
         if (data.processed) {
@@ -336,7 +304,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
           idempotencyKeyRef.current = generateIdempotencyKey();
           // El poll ya sabe el veredicto: si aprobó, el saldo mutó en el
           // server → propaga YA (el snapshot del doc lo confirma después).
-          if (data.status === 'approved' && !panel) {
+          if (data.status === 'approved') {
             void useAuthStore.getState().refreshCustomer();
           }
           setRechargeResult({
@@ -350,11 +318,17 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
       } catch { /* silent */ }
     };
 
-    const initialPoll = setTimeout(doPoll, 2000);
-    pollRef.current = setInterval(doPoll, POLL_INTERVAL);
+    const kickoff = setTimeout(doPoll, 2000);
+    const interval = setInterval(doPoll, POLL_INTERVAL);
+    pollRef.current = interval;
 
-    return () => { clearTimeout(initialPoll); if (pollRef.current) clearInterval(pollRef.current); };
-  }, [step, rechargeId, callable, tenantId, panel]);
+    return () => {
+      active = false;
+      clearTimeout(kickoff);
+      clearInterval(interval);
+      if (pollRef.current === interval) pollRef.current = null;
+    };
+  }, [step, rechargeId, tenantId]);
 
   return (
     <motion.div
@@ -401,20 +375,13 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
               </div>
             </div>
 
-            {editingPhone ? <form onSubmit={saveProfilePhone} className="space-y-3">
-              <label htmlFor="profile-phone" className="block text-sm text-white/70">Teléfono</label>
-              <input id="profile-phone" type="tel" value={phone} onChange={event => setPhone(event.target.value)} required
-                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-white focus:outline-none focus:border-primary-500/50" />
-              <button type="submit" disabled={loading} className="w-full py-3.5 text-white font-semibold rounded-xl disabled:opacity-50" style={getBtnStyle()}>
-                {loading ? 'Guardando…' : 'Guardar y continuar'}
-              </button>
-            </form> : <button
-              onClick={() => setEditingPhone(true)}
+            <button
+              onClick={() => openProfileCompletion()}
               className="w-full py-3.5 text-white font-semibold rounded-xl transition-all duration-300 transform hover:scale-[1.02] active:scale-[0.98]"
               style={getBtnStyle()}
             >
               Configurar mi teléfono
-            </button>}
+            </button>
           </>
         ) : pendingLoading ? (
           <div className="flex flex-col items-center justify-center py-12 gap-4" data-testid="recharge-pending-loading">
@@ -461,10 +428,10 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
 
             <div className="flex flex-col gap-2 pt-1">
               {pendingRecharge.rechargeId.startsWith('wompi_') && <WompiPaymentOption
-                key={tenantId} amount={String(pendingRecharge.amount)} tenantId={tenantId} rechargeId={pendingRecharge.rechargeId} panel={panel} hideAmounts onResolved={resolveWompi} onStatusChange={updateWompiStatus} onRetry={() => { setPendingRecharge(null); setPaymentMethod('wompi'); setStep('select'); }} />}
+                key={tenantId} amount={String(pendingRecharge.amount)} tenantId={tenantId} rechargeId={pendingRecharge.rechargeId} panel={role === 'reseller'} hideAmounts onResolved={resolveWompi} onStatusChange={updateWompiStatus} onRetry={() => { setPendingRecharge(null); setPaymentMethod('wompi'); setStep('select'); }} />}
               <button
                 onClick={() => {
-                  const target = panel ? '/r/historial-recargas' : '/historial-recargas';
+                  const target = role === 'reseller' ? '/r/historial-recargas' : '/historial-recargas';
                   navigate(withTenantParam(target));
                   onClose();
                 }}
@@ -555,7 +522,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
 
             <div className="space-y-3">
               <div hidden={paymentMethod !== 'wompi'}>
-                <WompiPaymentOption key={tenantId} amount={amount} tenantId={tenantId} panel={panel} active={paymentMethod === 'wompi'} onResolved={resolveWompi} onAvailabilityChange={setWompiAvailability} />
+                <WompiPaymentOption key={tenantId} amount={amount} tenantId={tenantId} panel={role === 'reseller'} active={paymentMethod === 'wompi'} onResolved={resolveWompi} onAvailabilityChange={setWompiAvailability} />
               </div>
               {paymentMethod === 'transfer' && <>
                 {/^\d+$/.test(amount) && Number.isSafeInteger(Number(amount)) && Number(amount) >= 1000
@@ -771,7 +738,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
                   </button>
                   <button
                     onClick={() => {
-                      const target = panel ? '/r/historial-recargas' : '/historial-recargas';
+                      const target = role === 'reseller' ? '/r/historial-recargas' : '/historial-recargas';
                       navigate(withTenantParam(target));
                       onClose();
                     }}

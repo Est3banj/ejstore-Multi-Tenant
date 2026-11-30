@@ -1,12 +1,13 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Server, Copy, Loader, MoreVertical, Ticket, Flag, X, Search,
   ShoppingBag, Clock, MessageSquare, User,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
-import { getPurchases } from '../../services/marketplace';
-import type { Purchase } from '../../types/marketplace';
+import { getPurchases, getDiamondOrders } from '../../services/marketplace';
+import type { Purchase, DiamondOrder } from '../../types/marketplace';
+import DiamondOrdersSection from '../../components/customer/DiamondOrdersSection';
 import Movimientos from './Movimientos';
 import Reportar from './Reportar';
 import Codigos from './Codigos';
@@ -68,6 +69,7 @@ const MisServicios = (): JSX.Element => {
   const { customer } = useAuthStore();
   const uid = customer?.uid || '';
   const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [diamondOrders, setDiamondOrders] = useState<DiamondOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'servicios' | 'movimientos' | 'codigos' | 'reportar' | 'mis-reportes' | 'perfil'>('servicios');
@@ -82,15 +84,10 @@ const MisServicios = (): JSX.Element => {
   const [copiedTemplate, setCopiedTemplate] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const showToast = (msg: string, type: 'error' | 'success' = 'error') => {
+  const showToast = useCallback((msg: string, type: 'error' | 'success' = 'error') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3000);
-  };
-
-  useEffect(() => {
-    if (uid) loadPurchases();
-    else setLoading(false);
-  }, [uid]);
+  }, []);
 
   // Cerrar menú al hacer clic fuera
   useEffect(() => {
@@ -105,22 +102,31 @@ const MisServicios = (): JSX.Element => {
     }
   }, [openMenu]);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!uid) return;
     setLoading(true);
     try {
-      const data = await getPurchases(uid);
+      const [data, diamondData] = await Promise.all([
+        getPurchases(uid),
+        getDiamondOrders(uid),
+      ]);
       data.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       setPurchases(data);
+      setDiamondOrders(diamondData);
     } catch (err) {
       console.error('Error loading purchases:', err);
       showToast('Error al cargar servicios', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [uid, showToast]);
 
   const loadPurchases = loadData;
+
+  useEffect(() => {
+    if (uid) loadPurchases();
+    else setLoading(false);
+  }, [uid, loadPurchases]);
 
   // ─── Construir filas ──────────────────────────────────────────────────
   const rows = useMemo<AccountRow[]>(() => {
@@ -129,8 +135,7 @@ const MisServicios = (): JSX.Element => {
     const allRows: AccountRow[] = [];
 
     for (const purchase of purchases) {
-      const durationDays = (purchase as any).durationDays || 30;
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const durationDays = purchase.durationDays || 30;
       const entrega = new Date(purchase.createdAt);
       const vencimiento = new Date(entrega.getTime() + durationDays * 24 * 60 * 60 * 1000);
       const diffTime = vencimiento.getTime() - today.getTime();
@@ -152,8 +157,8 @@ const MisServicios = (): JSX.Element => {
         accounts = [{
           accountId: purchase.accountId || purchase.id,
           credential: {
-            email: (purchase as any).credential?.email || '',
-            password: (purchase as any).credential?.password || '',
+            email: purchase.credential?.email || '',
+            password: purchase.credential?.password || '',
             profileName: purchase.profileName || '',
             ...(purchase.profilePin ? { profilePin: purchase.profilePin } : {}),
           },
@@ -306,6 +311,9 @@ const MisServicios = (): JSX.Element => {
             )}
           </div>
 
+          {/* Pedidos de diamantes — sección propia, fuera del builder de credenciales */}
+          <DiamondOrdersSection orders={diamondOrders} />
+
           {/* Tabla */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -352,7 +360,7 @@ const MisServicios = (): JSX.Element => {
                     {filteredRows.length === 0 ? (
                       <tr>
                         <td colSpan={11} className="px-3 py-8 text-center text-gray-500">
-                          No hay resultados para "{search}"
+                          No hay resultados para &quot;{search}&quot;
                         </td>
                       </tr>
                     ) : (
@@ -454,7 +462,7 @@ const MisServicios = (): JSX.Element => {
       )}
 
       {/* ─── TAB: MOVIMIENTOS ────────────────────────────────────────────── */}
-      {activeTab === 'movimientos' && <Movimientos purchases={purchases} />}
+      {activeTab === 'movimientos' && <Movimientos purchases={purchases} diamondOrders={diamondOrders} />}
 
       {/* ─── TAB: CÓDIGOS ────────────────────────────────────────────────── */}
       {activeTab === 'codigos' && <Codigos purchases={purchases} />}

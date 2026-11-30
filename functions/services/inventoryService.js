@@ -113,7 +113,8 @@ async function selectProfileInTransaction(transaction, profileCandidates) {
   return null;
 }
 
-async function createPublicLinks(serviceId, purchaseId, credentials, serviceName, resellerId = null, hasCodeExtraction = false, committedPurchase) {
+// The fifth positional argument is retained for existing callers, not authority.
+async function createPublicLinks(serviceId, purchaseId, credentials, serviceName, ...[, hasCodeExtraction = false, committedPurchase]) {
   const linkTokens = [];
   if (!hasCodeExtraction) return linkTokens;
 

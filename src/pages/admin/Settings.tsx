@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getSettings, updateSettings } from '../../services/firestore';
-import { adminDb } from '../../services/firebase';
 import { uploadImage } from '../../services/storage';
 import { validateImageUrl } from '../../utils/validation';
 import { motion } from 'framer-motion';
@@ -50,16 +49,10 @@ const Settings = () => {
   const [saved, setSaved] = useState(false);
   const [urlValidation, setUrlValidation] = useState<UrlValidation>({ isValid: true, error: '', warning: '' });
 
-  useEffect(() => {
-    if (tenantId) {
-      loadSettings();
-    }
-  }, [tenantId]);
-
-  const loadSettings = async () => {
+  const loadSettings = useCallback(async () => {
     if (!tenantId) return;
     try {
-      const settingsData = await getSettings(tenantId, adminDb);
+      const settingsData = await getSettings(tenantId);
       setFormData({
         siteName: settingsData?.siteName || 'Mi Tienda',
         logo: settingsData?.logo || '',
@@ -77,7 +70,11 @@ const Settings = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (tenantId) loadSettings();
+  }, [tenantId, loadSettings]);
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -98,6 +95,7 @@ const Settings = () => {
   };
 
   const handleSave = async () => {
+    if (!tenantId) return;
     if (formData.logoUrlInput && !urlValidation.isValid) {
       alert('Por favor, corrija la URL del logo antes de continuar');
       return;
@@ -115,9 +113,10 @@ const Settings = () => {
         logoUrl = await uploadImage(logoFile, path);
       }
 
-      const { logoUrlInput: _logoUrlInput, ...settingsData } = { ...formData, logo: logoUrl };
+      const settingsData: Omit<FormData, 'logoUrlInput'> & { logoUrlInput?: string } = { ...formData, logo: logoUrl };
+      delete settingsData.logoUrlInput;
 
-      await updateSettings(tenantId, settingsData, adminDb);
+      await updateSettings(tenantId, settingsData);
       await refreshSettings();
       await loadSettings();
       setSaved(true);
@@ -530,13 +529,14 @@ const SmtpSection = () => {
   const [error, setError] = useState('');
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [smtpMissing, setSmtpMissing] = useState(false);
 
   useEffect(() => {
     (async () => {
       try {
         const { getSmtpConfig } = await import('../../services/marketplace');
         const result = await getSmtpConfig();
-        if (result) {
+        if (result && result.host) {
           setConfig({
             host: result.host || '',
             port: result.port || 587,
@@ -544,8 +544,12 @@ const SmtpSection = () => {
             pass: result.pass || '',
             from: result.from || '',
           });
+          setSmtpMissing(false);
+        } else {
+          setSmtpMissing(true);
         }
       } catch {
+        setSmtpMissing(true);
       } finally {
         setLoading(false);
       }
@@ -559,6 +563,7 @@ const SmtpSection = () => {
       const { saveSmtpConfig } = await import('../../services/marketplace');
       await saveSmtpConfig(config);
       setSaved(true);
+      setSmtpMissing(false);
       setTimeout(() => setSaved(false), 3000);
     } catch (e) {
       setError((e as Error).message || 'Error al guardar');
@@ -573,6 +578,15 @@ const SmtpSection = () => {
 
   return (
     <div className="space-y-4">
+      {smtpMissing && (
+        <div
+          data-testid="smtp-section-missing-warning"
+          role="status"
+          className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
+        >
+          ⚠️ Tu tienda no tiene correo de notificaciones configurado — los clientes no recibirán notificaciones. Configuralo en Configuración SMTP.
+        </div>
+      )}
       {error && <p className="text-red-400 text-sm">{error}</p>}
       {saved && <p className="text-emerald-400 text-sm">Configuración guardada</p>}
       <div className="grid grid-cols-2 gap-3">
@@ -640,7 +654,7 @@ const SmtpSection = () => {
       <div className="flex gap-2">
         <button
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || !config.host || !config.user || !config.pass}
           className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
         >
           {saving ? 'Guardando...' : 'Guardar Configuración SMTP'}

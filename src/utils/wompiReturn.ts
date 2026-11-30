@@ -1,6 +1,6 @@
 // The origin comes only from window.location.origin at the call site, never
 // from a query parameter, provider callback or caller-supplied return URL.
-export function checkoutWithReturn(checkoutUrl: string, origin: string, tenantId: string | undefined, panel = false): string {
+export function checkoutWithReturn(checkoutUrl: string, origin: string, tenantId: string | undefined): string {
   const checkout = new URL(checkoutUrl);
   if (checkout.origin !== 'https://checkout.wompi.co' || checkout.pathname !== '/p/' || checkout.username || checkout.password) {
     throw new Error('Checkout inválido');
@@ -22,7 +22,7 @@ export function checkoutWithReturn(checkoutUrl: string, origin: string, tenantId
     checkout.searchParams.delete('redirect-url');
     return checkout.href;
   }
-  const back = new URL(panel ? '/r/historial-recargas' : '/historial-recargas', site.origin);
+  const back = new URL('/historial-recargas', site.origin);
   back.searchParams.set('v', tenantId);
   back.searchParams.set('wompi_ref', reference);
   checkout.searchParams.set('redirect-url', back.href);

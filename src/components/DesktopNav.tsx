@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { withTenantParam } from '../utils/tenantUrl';
 
 const DesktopNav = () => {
   const { role } = useAuthStore();
@@ -24,7 +25,7 @@ const DesktopNav = () => {
   return (
     <div className="hidden md:flex items-center space-x-6">
       <Link
-        to="/"
+        to={withTenantParam('/')}
         onClick={(e) => handleNavClick(e, null)}
         className={`px-4 py-2 rounded-lg transition-all ${
           isActive('/') && !location.hash
@@ -35,14 +36,14 @@ const DesktopNav = () => {
         Inicio
       </Link>
       <Link
-        to="/#categorias"
+        to={withTenantParam('/#categorias')}
         onClick={(e) => handleNavClick(e, 'categorias')}
         className="px-4 py-2 rounded-lg text-white/80 hover:text-white hover:bg-white/5 transition-all"
       >
         Categorías
       </Link>
       <Link
-        to="/#servicios"
+        to={withTenantParam('/#servicios')}
         onClick={(e) => handleNavClick(e, 'servicios')}
         className="px-4 py-2 rounded-lg text-white/80 hover:text-white hover:bg-white/5 transition-all"
       >

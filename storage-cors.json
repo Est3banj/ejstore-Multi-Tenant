@@ -1,6 +1,11 @@
 [
   {
-    "origin": ["http://localhost:3000", "https://ejstore-web.web.app", "https://ejstore-web.firebaseapp.com"],
+    "origin": [
+      "http://localhost:3000",
+      "https://ejstore-web.web.app",
+      "https://ejstore-web.firebaseapp.com",
+      "https://admin.ejstreaming.shop"
+    ],
     "method": ["GET", "PUT", "POST", "DELETE", "HEAD"],
     "maxAgeSeconds": 3600,
     "responseHeader": ["Content-Type", "Content-Disposition", "x-goog-*"]

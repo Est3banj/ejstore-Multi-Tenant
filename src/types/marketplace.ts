@@ -49,6 +49,8 @@ export interface Purchase {
   profileId?: string;
   profileName?: string;
   profilePin?: string;
+  durationDays?: number;
+  credential?: { email: string; password: string };
   profiles?: Array<{
     profileId: string;
     profileName: string;
@@ -70,6 +72,15 @@ export interface Purchase {
 }
 
 export type DiamondOrderStatus = 'pending' | 'completed' | 'rejected';
+
+export const diamondStatusLabel = (status: DiamondOrderStatus): string => {
+  switch (status) {
+    case 'pending': return 'Pendiente';
+    case 'completed': return 'Completado';
+    case 'rejected': return 'Rechazado';
+    default: return status;
+  }
+};
 
 export interface DiamondOrder {
   id: string;
@@ -249,13 +260,14 @@ export interface CreateResellerResponse {
 export interface LoadResellerBalanceResponse {
   success: boolean;
   newBalance: number;
+  transactionId: string;
 }
 
 export interface ProcessBulkPurchaseResponse {
   success: boolean;
   purchaseId: string;
   credentials: Array<{ email: string; password: string; extra?: Record<string, string> }>;
-  profiles?: Array<{ name: string; pin: string }>;
+  profiles?: Array<{ profileId: string | null; profileName: string; profilePin: string | null; credential: { email: string; password: string; extra?: Record<string, string> } }>;
   serviceName: string;
   quantity: number;
   newBalance: number;

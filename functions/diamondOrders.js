@@ -11,6 +11,7 @@ const { sendTelegramAdminNotification } = require('./telegram');
 const { withIdempotency, validateIdempotencyKey } = require('./services/idempotencyService');
 const { requireVerifiedClient } = require('./services/authVerification');
 const { FF_ID_REGEX } = require('./services/freefire');
+const { requireCustomerActorTenant, assertTenantScope } = require('./services/customerMembership');
 
 const log = createModuleLogger('diamondOrders');
 
@@ -96,6 +97,8 @@ async function createDiamondOrder(data, context) {
 
   setTenantContext(tenantId);
 
+  assertTenantScope(context, await requireCustomerActorTenant(context), tenantId);
+
   const orderRef = db.collection('diamondOrders').doc(`${tenantId}_${idempotencyKey}`);
   const customerRef = db.collection('customers').doc(uid);
   const serviceRef = db.collection('services').doc(serviceId);
@@ -104,6 +107,7 @@ async function createDiamondOrder(data, context) {
   try {
     txResult = await withIdempotency(idempotencyKey, tenantId, () =>
       db.runTransaction(async (transaction) => {
+        assertTenantScope(context, await requireCustomerActorTenant(context, transaction), tenantId);
         // Todas las lecturas ANTES de cualquier escritura (regla de Firestore tx).
         const [serviceSnap, customerSnap, existingSnap] = await Promise.all([
           transaction.get(serviceRef),

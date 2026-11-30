@@ -16,17 +16,14 @@ vi.mock('../services/firestore', () => ({ getRecharges: vi.fn(async () => [
   { id: 'wompi_test', tenantId: 'a', status: 'sandbox_approved', amount: 10000, customerName: 'Sandbox Customer', createdAt: new Date() },
   { id: 'legacy_qr', tenantId: 'a', status: 'pending', amount: 10000, customerName: 'QR Customer', createdAt: new Date() },
 ]) }));
-vi.mock('../store/authStore', () => {
-  const state = { user: { uid: 'owner' }, customer: { uid: 'owner', phone: '3001234567', balance: 0 }, role: null };
-  return { useAuthStore: () => state };
-});
+vi.mock('../store/authStore', () => ({ useAuthStore: () => ({ user: { uid: 'owner' }, customer: { phone: '3001234567', balance: 0 }, role: 'client' }) }));
 vi.mock('../store', () => ({ useTenantStore: (selector: (s: unknown) => unknown) => selector({ tenant: { id: 'a' } }) }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 
 const callable = vi.mocked(customCallable);
 beforeEach(() => {
   vi.clearAllMocks();
-  callable.mockImplementation(async (name: string, data: any) => ({ data: name === 'getWompiAvailability' ? { enabled: true, environment: 'test' }
+  callable.mockImplementation(async (name: string, data?: { rechargeId?: string }) => ({ data: name === 'getWompiAvailability' ? { enabled: true, environment: 'test' }
     : name === 'getRechargeHistory' ? { recharges: [] }
       : name === 'getWompiConfig' ? { enabled: false, environment: 'test', publicKey: '' }
         : name === 'getWompiQuote' ? { quoteHash: 'a'.repeat(64), feeQuote: { version: 1, currency: 'COP', baseAmount: 10000, processingFee: 0, totalAmount: 10000 } }
@@ -154,7 +151,7 @@ describe('optional tenant Wompi UI', () => {
   });
   it('resumes pending payment with only owned recharge ID; does not accept a new browser price', async () => {
     const original = callable.getMockImplementation()!;
-    callable.mockImplementation(async (name: string, data: any) => name === 'getRechargeHistory'
+    callable.mockImplementation(async (name: string, data?: { rechargeId?: string }) => name === 'getRechargeHistory'
       ? { data: { recharges: [{ id: 'wompi_synthetic', provider: 'wompi', userId: 'owner', tenantId: 'a', status: 'pending', amount: 10000 }] } } as never
       : original(name, data));
     render(<WompiPaymentOption amount="999999" tenantId="a" rechargeId="wompi_synthetic" />);

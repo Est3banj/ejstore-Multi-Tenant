@@ -37,3 +37,4 @@ declare global {
     WidgetCheckout?: new (config: WompiWidgetConfig) => WompiWidget;
   }
 }
+export const formatWompiAmount = (amount: number) => `$${amount.toLocaleString('es-CO')} COP`;

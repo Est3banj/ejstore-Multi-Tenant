@@ -9,6 +9,7 @@ const handlers = require('../../functions/purchases');
 let tenantId, serviceId, customerId, foreignServiceId, foreignAccount;
 beforeEach(async () => {
   tenantId = randomUUID();
+  await db.collection('tenants').doc(tenantId).set({ isActive: true });
   async function stock(tenant, name) {
     const ref = await db.collection('services').add({ name, tenantId: tenant, price: 10000, promotionalPrice: 8000, hasCodeExtraction: true, durationDays: 30 });
     const account = await ref.collection('accounts').add({ tenantId: tenant, credential: { email: 'account@example.invalid', password: 'synthetic-only' }, availableProfiles: 2, status: 'available' });
@@ -19,6 +20,7 @@ beforeEach(async () => {
   const foreign = await stock('foreign-' + tenantId, 'Foreign Service');
   foreignServiceId = foreign.ref.id; foreignAccount = foreign.account;
   customerId = (await db.collection('customers').add({ tenantId, email: 'customer@example.invalid', balance: 50000 })).id;
+  await db.collection('users').doc(customerId).set({ customerTenantId: tenantId });
 });
 after(fixture.close);
 const customerContext = () => ({ auth: { uid: customerId, token: { email: 'customer@example.invalid', email_verified: true } } });

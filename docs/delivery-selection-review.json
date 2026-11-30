@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "status": "SOURCE_SELECTION_CLOSED_PENDING_COMMIT_AUTHORIZATION_RELEASE_NO_GO",
+  "base": "b463d89a5c5f4be8d268f1e3d4ae7805282fbf13",
+  "originalInventory": {
+    "path": "docs/delivery-selection.json",
+    "entriesAtReviewStart": 551,
+    "sha256AtReviewStart": "1899acc409fd2f7c0a601789fbe1daf704878dd7ee004a38bd377ecdb6d248af",
+    "nonDeletedContentAggregateSha256AtReviewStart": "e2734f68ebcb27d5409ac315a1e502f179d26544056ea37afee35762a0e16d1c",
+    "aggregateAlgorithm": "SHA256 of UTF-8 JSON compact array of [path, SHA256(file bytes)] in original inventory order, omitting delete entries; before the Admins boolean correction and review documentation",
+    "role": "Conservative inventory, NOT a staging list. Existing entries retained as evidence; additional review documents may be appended."
+  },
+  "selectionSemantics": {
+    "unmodifiedTracked": "already_in_base_no_commit_entry",
+    "evaluation": "For changed tracked and untracked paths apply first matching regex; fallback candidate_core. Cypress archive is excluded and preserved; root package/lock are selected together without an active Cypress dependency. Source checks do not certify every prior hunk or a release.",
+    "candidate_core": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification.",
+    "exclude": "Preserve on disk and outside the proposed source commit.",
+    "hold": "A complete-file commit is not approved; resolve the documented coupling or policy before selecting hunks.",
+    "defaultForUnknownOutsideInventory": "hold_unreviewed",
+    "stagingAuthorized": false,
+    "commitAuthorized": false,
+    "releaseAuthorized": false
+  },
+  "dispositions": [
+    {
+      "pattern": "^\\.firebase/|(^|/)(node_modules|dist|dist-ssr|\\.vercel|playwright-report|test-results|coverage|__pycache__)(/|$)|(^|/)\\.env(?!\\.example$)|\\.(log|pyc|cache)$",
+      "action": "exclude",
+      "reason": "Local/generated/private inputs; env examples remain candidates. No contents copied."
+    },
+    {
+      "pattern": "^openspec/changes/compra-diamantes-freefire/mark-users-verified-report\\.(apply|dry-run|recount)\\.json$",
+      "action": "exclude",
+      "reason": "Operational reports, one contains user identifiers; not source or fixtures."
+    },
+    {
+      "pattern": "^monitoring/",
+      "action": "exclude",
+      "reason": "Independent GCP Monitoring deployment, not Vercel runtime or required source checks."
+    },
+    {
+      "pattern": "^(functions/seed-services\\.cjs|scripts/(mark-users-verified\\.mjs|report-missing-tenantid\\.cjs|seed-services\\.(cjs|sh)|seed-local-demo\\.cjs)|docs/local-demo\\.md|public/demo-local\\.svg)$",
+      "action": "exclude",
+      "reason": "Independent operational migrations/seeds/demo session; not necessary API/SPA closure. No execution authorized."
+    },
+    {
+      "pattern": "^tests/security-tools/(prepare|verify)-selection\\.py$|^tests/security-rules/SELECTION(?:[_.]|$)",
+      "action": "exclude",
+      "reason": "Historical snapshot helpers/artifacts, fixed machine TMP inputs; preserve original evidence, do not apply or regenerate."
+    },
+    {
+      "pattern": "^cypress(?:/|\\.config\\.ts$)",
+      "action": "exclude",
+      "reason": "Frozen incomplete historical diagnostics preserved on disk, outside the source commit and release gate. No active Cypress dependency; legacy npm aliases print the frozen notice without launching a browser or targeting remote Hosting."
+    },
+    {
+      "pattern": "^package(?:-lock)?\\.json$",
+      "action": "candidate_core",
+      "reason": "Reviewed root scripts/dependency closure and matched lock; Cypress removed with ignore-scripts/offline lock-only resolution. Sentry and local dataconnect dependency retained; Playwright release gate stays fail-closed. No install/build/release authorization."
+    },
+    {
+      "pattern": "^firestore\\.rules$",
+      "action": "candidate_core",
+      "reason": "Explicitly authorized active account/profile credential read closure and owner-only boolean email preference, scope-guarded against pinned baseline. Full CONTRACT profile writes/public_links policy remains separate; no publication authorization."
+    },
+    {
+      "pattern": "^docs/operator-artifacts\\.md$|^tests/security-rules/(release-candidate\\.json|release-readiness(?:\\.test)?\\.cjs)$",
+      "action": "candidate_core",
+      "reason": "Historical artifacts explicitly labeled and reconstructed only with --historical-frozen. Frozen expected hashes unchanged; negative current-source drift retained in integral gate. Operator recipe superseded by delivery-closure; never current artifact/release evidence."
+    }
+  ],
+  "requiredGroups": [
+    "API registry changes and functions/tickets.js, services/customerMembership.js, services/notificationDelivery.js; existing API graph remains in HEAD",
+    "Changed functions handlers/services plus functions package/lock and integration/unit sources/config; preserve permanent financial ledger and emulator-only normalization",
+    "Changed SPA modules and their new components/helpers/types/tests, including sentry.ts plus root Sentry dependency because RouteFallback imports it; do not activate telemetry as a review fix",
+    "Firebase data rules/indexes, runtime configs, four manual workflows, lint/typecheck and Vercel source gate harnesses with their own package/lock pairs",
+    "Current closure/plans/security documentation, preserving historical evidence and identifying superseded claims",
+    "Intentional deletions functions/index.js and src/pages/admin/Terms.jsx with their dependent config/routes/hooks cleanup"
+  ],
+  "findingsRequiringDisposition": [],
+  "localResolutions": {
+    "R1": "Active accounts and profile reads require assigned sold owner or tenant admin/superadmin; public aggregate API unchanged. Other CONTRACT surfaces are not promoted.",
+    "R2": "Operational reports, monitoring, seed/session and snapshot helpers explicitly excluded and preserved; inventory now checks disposition/reason.",
+    "R3": "Typed pending membership permits existing owner contact edits and profile loading, with clear support state; no financial authority/backfill. Signed recovery unchanged.",
+    "R4": "Owner-only boolean emailNotifications, no arbitrary whitelist expansion; real emulator denial matrix.",
+    "R6": "Exclude and preserve Cypress34 historical paths; remove active dependency and freeze all three legacy aliases. Include reviewed root package/lock together. Playwright remains the only release-domain gate.",
+    "R7": "Operator recipe labeled historical; current Vercel closure reference provided.",
+    "R8": "Historical reconstruction isolated; negative working-tree drift test and frozen regression included in current source gate. No expected hashes regenerated."
+  },
+  "minimalCorrection": { "path": "src/pages/admin/Admins.tsx", "change": "isActive equality value from string to boolean", "finding": "R5-active-tenant-query" },
+  "reviewDocument": "docs/delivery-selection-review.md"
+}

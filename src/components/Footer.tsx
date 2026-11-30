@@ -1,4 +1,6 @@
+import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { withTenantParam } from '../utils/tenantUrl';
 
 const Footer = (): JSX.Element => {
   const { settings } = useApp();
@@ -19,14 +21,14 @@ const Footer = (): JSX.Element => {
             <h4 className="text-lg font-semibold mb-4">Enlaces</h4>
             <ul className="space-y-2 text-white/70">
               <li>
-                <a href="/#categorias" className="hover:text-white transition-colors">
+                <Link to={withTenantParam('/#categorias')} className="hover:text-white transition-colors">
                   Categorías
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="/#servicios" className="hover:text-white transition-colors">
+                <Link to={withTenantParam('/#servicios')} className="hover:text-white transition-colors">
                   Servicios
-                </a>
+                </Link>
               </li>
             </ul>
           </div>

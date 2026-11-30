@@ -1,4 +1,4 @@
-const { admin, db, axios } = require('./config');
+const { db } = require('./config');
 const { HttpsError } = require('./services/httpsError');
 const { getUserRole } = require('./auth');
 const { resolveSmtpConfig, invalidateMailConfigCache } = require('./services/mailConfig');
@@ -22,7 +22,9 @@ async function getTenantSettings(tenantId) {
         contactEmail: data.contactEmail || '',
       };
     }
-  } catch (_) {}
+  } catch {
+    // Branding is optional; preserve the default template when unavailable.
+  }
   return { name: 'Mi Tienda', logoUrl: '', primaryColor: '#3B82F6', contactEmail: '' };
 }
 

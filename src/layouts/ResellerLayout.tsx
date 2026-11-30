@@ -26,7 +26,7 @@ interface MenuItem {
 }
 
 const ResellerLayout = (): JSX.Element => {
-  const { adminUser, role: _role, logout: storeLogout } = useAuthStore();
+  const { user, role, logout: storeLogout } = useAuthStore();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -50,19 +50,19 @@ const ResellerLayout = (): JSX.Element => {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (adminUser) {
-      getResellerById(adminUser.uid)
+    if (user) {
+      getResellerById(user.uid)
         .then((data) => {
           if (data) {
             setResellerData({
-              name: data.name || adminUser.email || '',
+              name: data.name || user.email || '',
               balance: data.balance || 0,
             });
           }
         })
         .catch(console.error);
     }
-  }, [adminUser]);
+  }, [user]);
 
   const menuItems: MenuItem[] = [
     { path: '/r/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -75,7 +75,7 @@ const ResellerLayout = (): JSX.Element => {
     { path: '/r/perfil', label: 'Perfil', icon: Settings },
   ];
 
-  if (!adminUser) {
+  if (!user || role !== 'reseller') {
     return <></>;
   }
 
@@ -113,7 +113,7 @@ const ResellerLayout = (): JSX.Element => {
         <div className="p-6 border-b border-white/10 flex-shrink-0">
           <h2 className="text-2xl font-bold gradient-text">Subdistribuidor</h2>
           <p className="text-white/50 text-sm mt-1 truncate">
-            {resellerData?.name || adminUser.email}
+            {resellerData?.name || user.email}
           </p>
           {resellerData && (
             <div className="mt-3 flex items-center gap-2 px-3 py-2 bg-yellow-500/10 rounded-lg">

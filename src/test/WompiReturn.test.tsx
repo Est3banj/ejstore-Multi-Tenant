@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { sdk } from '../../tests/security-frontend/sdk-boundary';
-import { auth, adminAuth } from '../services/firebase';
+import { auth } from '../services/firebase';
 import { useAuthStore } from '../store/authStore';
 import { useTenantStore } from '../store/tenantStore';
 import HistorialRecargas from '../pages/recargas/HistorialRecargas';
@@ -11,8 +11,9 @@ import { loadWompiWidget, prepareWompiWidget } from '../utils/wompiWidget';
 import { WompiSettings } from '../components/admin/WompiSettings';
 import AdminRecharges from '../pages/admin/Recharges';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
-import { RechargeModal } from '../components/RechargeModal';
+import type { User } from 'firebase/auth';
+import type { CustomerUser } from '../services/auth';
+import type { WompiCheckoutResponse } from '../types/wompi';
 
 // Keep the real component -> marketplace -> API client -> Firebase init graph.
 // The suite replaces only the external SDK and HTTP transport.
@@ -23,9 +24,9 @@ const checkout = `https://checkout.wompi.co/p/?public-key=pub_test_synthetic&ref
 let widgetOpen: ReturnType<typeof vi.fn>;
 let widgetConstructor: ReturnType<typeof vi.fn>;
 let status: string;
-let rows: any[];
+let rows: Array<{ id: string; userId: string; tenantId: string; provider: string; amount: number; createdAt: string | null; customerName: string; status?: string }>;
 let fail: boolean;
-let calls: Array<{ name: string; options: any }>;
+let calls: Array<{ name: string; options: { body: string; headers: Record<string, string> } }>;
 const session = (uid: string) => ({ uid, getIdToken: vi.fn(async () => `synthetic-${uid}`) });
 
 beforeEach(() => {
@@ -39,9 +40,8 @@ beforeEach(() => {
   rows = [{ id: reference, userId: 'owner', tenantId: 't1', provider: 'wompi', amount: 20000, createdAt: null, customerName: '' }];
   const user = session('owner');
   sdk.emit(auth, user);
-  sdk.emit(adminAuth, null);
-  useAuthStore.setState({ user: user as any, adminUser: null, role: null, loading: false, initialized: true, customer: { uid: 'owner', balance: 0, phone: '3001234567' } as any });
-  useTenantStore.setState({ tenant: { id: 't1' } as any, loading: false });
+  useAuthStore.setState({ user: user as unknown as User, role: 'client', loading: false, initialized: true, customer: { balance: 0 } as CustomerUser });
+  useTenantStore.setState({ tenant: { id: 't1', name: 'Synthetic tenant' }, loading: false });
   window.history.replaceState({}, '', `/historial-recargas?v=t1&wompi_ref=${reference}&id=UNTRUSTED&status=APPROVED`);
   vi.stubGlobal('fetch', vi.fn(async (url, options) => {
     const name = String(url).split('/').at(-1)!;
@@ -54,106 +54,9 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-describe('dual-session integration / real application imports', () => {
-  function identities() {
-    const client = session('customer-A'), reseller = session('reseller-B');
-    sdk.emit(auth, client); sdk.emit(adminAuth, reseller);
-    useAuthStore.setState({ user: client as any, adminUser: reseller as any, role: 'reseller',
-      customer: { uid: client.uid, phone: '3001234567', balance: 10000 } as any });
-    return { client, reseller };
-  }
-  function modal(panel = false) {
-    sdk.getDoc.mockImplementation(async () => ({ exists: () => false }));
-    sdk.getDocs.mockImplementation(async () => ({ docs: [] }));
-    const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(<QueryClientProvider client={query}><MemoryRouter><RechargeModal panel={panel} onClose={() => {}} /></MemoryRouter></QueryClientProvider>);
-  }
-  it.each([false, true])('waits for the selected persisted session before requesting Wompi (panel=%s)', async panel => {
-    identities();
-    const selected = panel ? adminAuth : auth;
-    const original = selected.authStateReady;
-    let ready!: () => void;
-    selected.authStateReady = vi.fn(() => new Promise<void>(resolve => { ready = resolve; }));
-    try {
-      render(<WompiPaymentOption amount="20000" tenantId="t1" panel={panel} />);
-      await act(async () => {});
-      expect(fetch).not.toHaveBeenCalled();
-      await act(async () => ready());
-      expect(calls.map(call => call.options.headers.Authorization)).toEqual([`Bearer synthetic-${panel ? 'reseller-B' : 'customer-A'}`]);
-    } finally { selected.authStateReady = original; }
-  });
-  it.each([false, true])('does not use the other identity if its selected session is absent (panel=%s)', async panel => {
-    identities();
-    sdk.emit(panel ? adminAuth : auth, null);
-    render(<WompiPaymentOption amount="20000" tenantId="t1" panel={panel} />);
-    await screen.findByRole('alert');
-    expect(fetch).not.toHaveBeenCalled();
-    expect((panel ? auth : adminAuth).currentUser).not.toBeNull();
-  });
-  it.each([false, true])('rejects a session switch while retrieving its token, before HTTP (panel=%s)', async panel => {
-    const { client, reseller } = identities();
-    const selectedUser = panel ? reseller : client;
-    let finish!: (token: string) => void;
-    selectedUser.getIdToken.mockImplementation(() => new Promise<string>(resolve => { finish = resolve; }));
-    render(<WompiPaymentOption amount="20000" tenantId="t1" panel={panel} />);
-    await act(async () => {});
-    sdk.emit(panel ? adminAuth : auth, session('replacement'));
-    await act(async () => finish('late-private-token'));
-    await screen.findByRole('alert');
-    expect(fetch).not.toHaveBeenCalled();
-  });
-  it.each([false, true])('pending modal filters the selected owner and tenant with concurrent identities (panel=%s)', async panel => {
-    identities();
-    rows = [
-      { ...rows[0], userId: panel ? 'customer-A' : 'reseller-B', amount: 30000 },
-      { ...rows[0], userId: panel ? 'reseller-B' : 'customer-A', tenantId: 'other', amount: 40000 },
-      { ...rows[0], userId: panel ? 'reseller-B' : 'customer-A', amount: 20000 },
-    ];
-    modal(panel);
-    await screen.findByTestId('recharge-pending-view');
-    expect(screen.queryByText(/30[.,]000|40[.,]000/)).toBeNull();
-    expect(calls.filter(call => call.name === 'getRechargeHistory').every(call =>
-      call.options.headers.Authorization === `Bearer synthetic-${panel ? 'reseller-B' : 'customer-A'}`)).toBe(true);
-    expect(calls.some(call => call.name === 'createWompiCheckout')).toBe(false);
-  });
-  it('phone completion writes only the actual customer profile while a reseller is also signed in', async () => {
-    identities();
-    useAuthStore.setState({ customer: { ...useAuthStore.getState().customer!, phone: '' } });
-    rows = [];
-    modal();
-    fireEvent.click(screen.getByRole('button', { name: 'Configurar mi teléfono' }));
-    fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '+57 300 123 4567' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar y continuar' }));
-    await waitFor(() => expect(useAuthStore.getState().customer?.phone).toBe('+57 300 123 4567'));
-    expect(sdk.writes).toEqual([{ ref: expect.objectContaining({ db: expect.objectContaining({ app: auth.app }), path: 'customers/customer-A' }), data: { phone: '+57 300 123 4567' } }]);
-    expect(adminAuth.currentUser?.uid).toBe('reseller-B');
-    expect(calls.some(call => call.name === 'createWompiCheckout' || call.name === 'createRechargeRequest')).toBe(false);
-  });
-  it('phone completion refuses a stale customer session without writing through the panel', async () => {
-    identities();
-    useAuthStore.setState({ customer: { ...useAuthStore.getState().customer!, phone: '' } });
-    modal();
-    fireEvent.click(screen.getByRole('button', { name: 'Configurar mi teléfono' }));
-    fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '+57 300 123 4567' } });
-    sdk.emit(auth, null);
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar y continuar' }));
-    await act(async () => {});
-    expect(sdk.writes).toHaveLength(0);
-    expect(useAuthStore.getState().customer?.phone).toBe('');
-  });
-  it.each([false, true])('return and history links keep the explicit surface, tenant and signed fields (panel=%s)', panel => {
-    const origin = 'https://shop.example.invalid';
-    const prepared = prepareWompiWidget({ checkoutUrl: checkout }, origin, 't1', panel);
-    const expected = `${origin}${panel ? '/r' : ''}/historial-recargas?v=t1&wompi_ref=${reference}`;
-    expect(prepared.config.redirectUrl).toBe(expected);
-    expect(prepared.history).toBe(expected);
-    for (const [key, value] of new URL(checkout).searchParams) expect(new URL(prepared.url).searchParams.get(key)).toBe(value);
-  });
-});
-
 describe('safe checkout return', () => {
   it('late save for tenant A cannot clear tenant B keys or show a false success', async () => {
-    sdk.emit(adminAuth, session('admin'));
+    sdk.emit(auth, { ...session('admin'), getIdTokenResult: vi.fn(async () => ({ token: 'synthetic-admin', claims: { role: 'superadmin' } })) });
     let finish!: (value: Response) => void;
     vi.mocked(fetch).mockImplementation(async (url, options) => {
       if (String(url).endsWith('saveWompiConfig')) return new Promise<Response>(resolve => { finish = resolve; });
@@ -172,7 +75,7 @@ describe('safe checkout return', () => {
     expect(screen.queryByText(/Configuración guardada/)).toBeNull();
   });
   it('fee configuration uses actual panel session and exact decimal units, without exposing or writing secrets publicly', async () => {
-    sdk.emit(adminAuth, session('admin'));
+    sdk.emit(auth, { ...session('admin'), getIdTokenResult: vi.fn(async () => ({ token: 'synthetic-admin', claims: { role: 'admin' } })) });
     vi.mocked(fetch).mockImplementation(async (url, options) => {
       calls.push({ name: String(url).split('/').at(-1)!, options });
       return new Response(JSON.stringify({ result: { enabled: false, environment: 'test', publicKey: 'pub_test_synthetic' } }));
@@ -193,7 +96,7 @@ describe('safe checkout return', () => {
     expect(sdk.writes).toHaveLength(0);
   });
   it.each([['Comisión porcentual (%)', '2.655'], ['Comisión fija (COP)', '700.5'], ['IVA sobre la comisión (%)', '-1']])('rejects invalid admin units for %s without silently rounding or sending HTTP', async (label, value) => {
-    sdk.emit(adminAuth, session('admin'));
+    sdk.emit(auth, { ...session('admin'), getIdTokenResult: vi.fn(async () => ({ token: 'synthetic-admin', claims: { role: 'admin' } })) });
     vi.mocked(fetch).mockImplementation(async (url, options) => {
       calls.push({ name: String(url).split('/').at(-1)!, options });
       return new Response(JSON.stringify({ result: { enabled: false, environment: 'test', publicKey: 'pub_test_synthetic' } }));
@@ -369,10 +272,7 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     expect(calls.filter(call => call.name === 'createWompiCheckout')).toHaveLength(1);
   });
   it('reseller preview and final confirmation use only the current authorized panel session', async () => {
-    const reseller = session('reseller-panel');
-    sdk.emit(adminAuth, reseller);
-    useAuthStore.setState({ adminUser: reseller as any, role: 'reseller' });
-    rows = [{ ...rows[0], userId: reseller.uid }];
+    sdk.emit(auth, { ...session('reseller'), getIdTokenResult: vi.fn(async () => ({ token: 'synthetic-reseller-panel', claims: { role: 'reseller' } })) });
     transport(); const assign = vi.fn(); vi.stubGlobal('location', { origin: 'http://localhost:3000', assign });
     render(<WompiPaymentOption amount="20000" tenantId="t1" panel />);
     fireEvent.click(await screen.findByRole('button', { name: 'Ver total' }));
@@ -445,7 +345,7 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     await act(async () => {});
     if (change === 'close') view.unmount();
     else if (change === 'session') sdk.emit(auth, session('another-owner'));
-    else if (change === 'role') view.rerender(<WompiPaymentOption amount="20000" tenantId="t1" panel />);
+    else if (change === 'role') act(() => useAuthStore.setState({ role: 'reseller' }));
     else view.rerender(<WompiPaymentOption amount={change === 'amount' ? '30000' : '20000'} tenantId={change === 'tenant' ? 't2' : 't1'} active={change !== 'method'} />);
     await act(async () => finish(new Response(JSON.stringify({ result: { checkoutUrl: checkout, feeQuote } }))));
     expect(widgetOpen).not.toHaveBeenCalled();
@@ -543,7 +443,7 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     const prepared = prepareWompiWidget({ checkoutUrl: checkout }, 'https://shop.example.invalid', 't1');
     for (const change of [{ amountInCents: 1 }, { publicKey: 'pub_prod_wrong' }, { reference: 'wrong' },
       { currency: 'USD' }, { signature: { integrity: 'b'.repeat(64) } }]) {
-      expect(() => prepareWompiWidget({ checkoutUrl: checkout, widgetConfig: { ...prepared.config, ...change } as any }, 'https://shop.example.invalid', 't1')).toThrow('Detalle del pago');
+      expect(() => prepareWompiWidget({ checkoutUrl: checkout, widgetConfig: { ...prepared.config, ...change } as WompiCheckoutResponse['widgetConfig'] }, 'https://shop.example.invalid', 't1')).toThrow('Detalle del pago');
     }
     expect(() => prepareWompiWidget({ checkoutUrl: checkout, environment: 'prod' }, 'https://shop.example.invalid', 't1')).toThrow();
     expect(() => prepareWompiWidget({ checkoutUrl: checkout, rechargeId: 'another' }, 'https://shop.example.invalid', 't1')).toThrow();
@@ -775,7 +675,7 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     await startPayment();
     await act(async () => widgetOpen.mock.calls[0][0](undefined));
     if (change === 'session') sdk.emit(auth, session('another-owner'));
-    else if (change === 'role') view.rerender(<WompiPaymentOption amount="20000" tenantId="t1" panel />);
+    else if (change === 'role') act(() => useAuthStore.setState({ role: 'reseller' }));
     else view.rerender(<WompiPaymentOption amount={change === 'amount' ? '30000' : '20000'} tenantId={change === 'tenant' ? 't2' : 't1'} active={change !== 'method'} />);
     await act(async () => finish(new Response(JSON.stringify({ result: { recharges: [{ ...rows[0], status: 'approved' }] } }))));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -815,7 +715,7 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     expect(screen.getByRole('dialog', { name: 'Prueba aprobada' })).toBeVisible();
     onStatusChange.mockClear();
     const next = session('another-owner'); sdk.emit(auth, next);
-    act(() => useAuthStore.setState({ user: next as any }));
+    act(() => useAuthStore.setState({ user: next as unknown as User }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText('Prueba aprobada sin saldo real')).toBeNull();
     expect(onStatusChange).not.toHaveBeenCalled();
@@ -978,7 +878,7 @@ describe('server-authoritative history on return', () => {
     window.removeEventListener('openAuthModal', loginEvent);
     expect(window.location.search).toContain('v=t1&wompi_ref=');
     const user = session('owner'); sdk.emit(auth, user);
-    act(() => useAuthStore.setState({ user: user as any }));
+    act(() => useAuthStore.setState({ user: user as unknown as User }));
     await screen.findByText(/Estamos confirmando/);
     view.unmount();
   });
@@ -1018,7 +918,7 @@ describe('server-authoritative history on return', () => {
     vi.mocked(fetch).mockImplementation(() => new Promise(done => { replies.push(done); }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Actualizar' })));
     const next = session('next'); sdk.emit(auth, next);
-    await act(async () => useAuthStore.setState({ user: next as any }));
+    await act(async () => useAuthStore.setState({ user: next as unknown as User }));
     expect(screen.queryByText('Pago de prueba confirmado. No acredita saldo real.')).toBeNull();
     expect(replies).toHaveLength(2);
     await act(async () => replies[0](new Response(JSON.stringify({ result: { success: true, recharges: rows.map(row => ({ ...row, status })) } }))));

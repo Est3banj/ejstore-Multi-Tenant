@@ -2,13 +2,18 @@
 import { vi } from 'vitest';
 import '@testing-library/jest-dom';
 
+interface BoundaryUser { uid: string; email?: string | null }
+interface BoundaryApp { name: string; options: unknown }
+interface BoundarySession { app: BoundaryApp; currentUser: BoundaryUser | null; authStateReady: () => Promise<void> }
+interface BoundaryRef { db: unknown; path: string; filters?: Array<{ field: string; op: string; value: unknown }> }
+
 const sdk = vi.hoisted(() => {
-  const sessions = new Map<string, any>();
-  const listeners = new Map<any, Set<(user: any) => void>>();
+  const sessions = new Map<string, BoundarySession>();
+  const listeners = new Map<BoundarySession, Set<(user: BoundaryUser | null) => void>>();
   return {
-    sessions, listeners, documents: new Map<string, any>(), reads: [] as any[], writes: [] as any[],
+    sessions, listeners, documents: new Map<string, Record<string, unknown>>(), reads: [] as BoundaryRef[], writes: [] as Array<{ ref: BoundaryRef; data: Record<string, unknown> }>,
     getDoc: vi.fn(), getDocs: vi.fn(), logEvent: vi.fn(), supported: vi.fn(async () => true),
-    emit(session: any, user: any) {
+    emit(session: BoundarySession, user: BoundaryUser | null) {
       session.currentUser = user;
       for (const callback of listeners.get(session) || []) callback(user);
     },
@@ -16,11 +21,11 @@ const sdk = vi.hoisted(() => {
 });
 
 vi.mock('firebase/app', async importOriginal => ({
-  ...await importOriginal<any>(),
+  ...await importOriginal<typeof import('firebase/app')>(),
   initializeApp: vi.fn((options, name = '[DEFAULT]') => ({ name, options })),
 }));
 vi.mock('firebase/auth', async importOriginal => ({
-  ...await importOriginal<any>(),
+  ...await importOriginal<typeof import('firebase/auth')>(),
   getAuth: vi.fn(app => {
     if (!sdk.sessions.has(app.name)) sdk.sessions.set(app.name, { app, currentUser: null, authStateReady: async () => {} });
     return sdk.sessions.get(app.name);
@@ -41,7 +46,7 @@ vi.mock('firebase/auth', async importOriginal => ({
   signOut: vi.fn(async session => sdk.emit(session, null)),
 }));
 vi.mock('firebase/firestore', async importOriginal => ({
-  ...await importOriginal<any>(),
+  ...await importOriginal<typeof import('firebase/firestore')>(),
   getFirestore: vi.fn(app => ({ app })),
   doc: (db, ...parts) => ({ db, path: parts.join('/') }),
   collection: (db, ...parts) => ({ db, path: parts.join('/') }),
@@ -54,14 +59,14 @@ vi.mock('firebase/firestore', async importOriginal => ({
   serverTimestamp: () => 'synthetic-timestamp',
 }));
 vi.mock('firebase/storage', async importOriginal => ({
-  ...await importOriginal<any>(), getStorage: app => ({ app }),
+  ...await importOriginal<typeof import('firebase/storage')>(), getStorage: app => ({ app }),
 }));
 vi.mock('firebase/functions', async importOriginal => ({
-  ...await importOriginal<any>(), getFunctions: app => ({ app }),
+  ...await importOriginal<typeof import('firebase/functions')>(), getFunctions: app => ({ app }),
 }));
 vi.mock('firebase/analytics', () => ({
   isSupported: sdk.supported, getAnalytics: app => ({ app }), logEvent: sdk.logEvent,
 }));
 Object.defineProperty(window, 'matchMedia', { writable: true, value: () => ({ matches: false, addListener() {}, removeListener() {} }) });
-global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as any;
+global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 export { sdk };

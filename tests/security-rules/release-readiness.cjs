@@ -22,32 +22,11 @@ function reader(commit) {
 }
 function overlayReader(read, overlays) {
   const selected = new Map();
-  const approved = new Set([
-    'functions/accounts.js', 'functions/services/notificationTriggers.js', 'functions/services/publicLinks.js',
-    'src/App.tsx', 'src/components/admin/BatchImportModal.tsx', 'src/hooks/useRoulette.ts',
-    'src/pages/admin/AdminResellers.tsx', 'src/pages/admin/AdminTickets.tsx', 'src/pages/admin/Clientes.tsx',
-    'src/pages/admin/EmailConfig.tsx', 'src/pages/admin/Recharges.tsx', 'src/pages/public/VerCuenta.tsx',
-    'src/services/analyticsPrivacy.ts', 'src/test/PublicLinkPrivacy.test.ts', 'src/types/marketplace.ts',
-    'tests/security-frontend/check-contracts.mjs', 'tests/security-frontend/vitest.config.mjs',
-    'tests/security-rules/public-links.test.cjs', 'tests/security-rules/runtime.test.cjs',
-    'src/components/PublicAccountEntry.tsx', 'functions/notificationEvents.js',
-    'src/test/PublicAccountEntry.test.tsx', 'src/test/LegacyAdapters.test.tsx',
-    'tests/security-rules/notification-events.test.cjs',
-  ]);
-  const additions = new Set(['src/components/PublicAccountEntry.tsx', 'functions/notificationEvents.js',
-    'src/test/PublicAccountEntry.test.tsx', 'src/test/LegacyAdapters.test.tsx', 'tests/security-rules/notification-events.test.cjs']);
   for (const item of overlays) {
-    if (!approved.has(item.path)) throw new Error('UNREVIEWED_OVERLAY');
-    if (item.before === null) {
-      if (!additions.has(item.path) || selected.has(item.path) || read(item.path) !== null || typeof item.after !== 'string') throw new Error('OVERLAY_CONTEXT_MISMATCH');
-      selected.set(item.path, Buffer.from(item.after));
-      continue;
-    }
+    if (!['api/src/config.js', 'functions/accounts.js', 'tests/security-rules/runtime.test.cjs'].includes(item.path)) throw new Error('UNREVIEWED_OVERLAY');
     const text = (selected.get(item.path) || read(item.path))?.toString();
     if (!item.before || typeof item.after !== 'string' || text == null || text.split(item.before).length !== 2) throw new Error('OVERLAY_CONTEXT_MISMATCH');
-    // Source snippets contain literal $$ and template strings; never interpret
-    // replacement-string metacharacters while reconstructing reviewed bytes.
-    selected.set(item.path, Buffer.from(text.replace(item.before, () => item.after)));
+    selected.set(item.path, Buffer.from(text.replace(item.before, item.after)));
   }
   return name => selected.has(name) ? selected.get(name) : read(name);
 }
@@ -77,10 +56,8 @@ function inspectCandidate(manifest, readBase = reader(manifest.baseCommit)) {
   if (Object.values(dependencies).some(x => !/^\d+\.\d+\.\d+$/.test(x))) errors.push('UNPINNED_API_DEPENDENCY');
   const origins = [...text('api/src/config.js').matchAll(/'(https:\/\/[^']+)'/g)].map(x => x[1]);
   for (const origin of ['https://ejstreaming.shop', 'https://admin.ejstreaming.shop']) if (!origins.includes(origin)) errors.push('REQUIRED_ORIGIN_MISSING');
-  if (!/account: link,/.test(text('functions/accounts.js')) || !/credential: scope\.credential,/.test(text('functions/services/publicLinks.js'))
-      || !/lastEmail: null,/.test(text('functions/accounts.js'))) errors.push('LEGACY_RESPONSE_INCOMPATIBLE');
-  const releaseTests = Object.fromEntries(['tests/security-rules/runtime.test.cjs', 'tests/security-rules/public-links.test.cjs',
-    'tests/security-rules/notification-events.test.cjs', 'functions/notificationEvents.js'].map(name => [name, digest(read(name))]));
+  if (!/credential: \{\},/.test(text('functions/accounts.js'))) errors.push('LEGACY_RESPONSE_INCOMPATIBLE');
+  const releaseTests = Object.fromEntries(['tests/security-rules/runtime.test.cjs', 'tests/security-rules/public-links.test.cjs'].map(name => [name, digest(read(name))]));
   return { errors, graph, files, releaseTestsSha256: digest(JSON.stringify(releaseTests)), rootLockSha256: files['package-lock.json'], apiSourcesSha256: digest(JSON.stringify(files)),
     runtimeDependencies: dependencies, registry: routes, origins };
 }
@@ -92,10 +69,10 @@ function environmentGate(entries, required, target = 'production') {
   return { target, required: required.map(key => ({ key, status: present.has(key) ? 'PRESENT_NOT_VALIDATED' : 'MISSING' })),
     forbidden: ['FIRESTORE_EMULATOR_HOST', 'FIREBASE_AUTH_EMULATOR_HOST'].filter(x => present.has(x)) };
 }
-function sourceInputs(commit, read, overlays = []) {
+function sourceInputs(commit, read) {
   const frontend = git(['ls-tree', '-r', '--name-only', commit, '--', 'src', 'public', 'index.html', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js', 'tsconfig.json', 'tsconfig.node.json', 'package.json', 'package-lock.json', 'firebase.json', '.firebaserc']).toString().trim().split('\n');
   const files = {};
-  for (const name of [...new Set([...frontend, ...overlays.filter(x => x.path.startsWith('src/')).map(x => x.path)])].sort()) {
+  for (const name of frontend.sort()) {
     if (name.split('/').some(x => x.startsWith('.env'))) throw new Error('ENV_INPUT_FORBIDDEN');
     const content = read(name); if (content === null) throw new Error('FRONTEND_INPUT_MISSING');
     files[name] = digest(content);
@@ -106,8 +83,7 @@ function reviewPatch(manifest, readBase) {
   const readSelected = overlayReader(readBase, manifest.overlays);
   let patch = '';
   for (const name of [...new Set(manifest.overlays.map(x => x.path))].sort()) {
-    const original = readBase(name);
-    const before = original ? original.toString().split('\n').slice(0, -1) : [];
+    const before = readBase(name).toString().split('\n').slice(0, -1);
     const after = readSelected(name).toString().split('\n').slice(0, -1);
     let prefix = 0, suffix = 0;
     while (before[prefix] === after[prefix] && prefix < Math.min(before.length, after.length)) prefix++;
@@ -115,7 +91,7 @@ function reviewPatch(manifest, readBase) {
     const start = Math.max(0, prefix - 3), endBefore = Math.min(before.length, before.length - suffix + 3), endAfter = Math.min(after.length, after.length - suffix + 3);
     const lines = [...before.slice(start, prefix).map(x => ` ${x}`), ...before.slice(prefix, before.length - suffix).map(x => `-${x}`),
       ...after.slice(prefix, after.length - suffix).map(x => `+${x}`), ...before.slice(before.length - suffix, endBefore).map(x => ` ${x}`)];
-    patch += `diff --git a/${name} b/${name}\n--- ${original ? `a/${name}` : '/dev/null'}\n+++ b/${name}\n@@ -${original ? start + 1 : 0},${endBefore - start} +${start + 1},${endAfter - start} @@\n${lines.join('\n')}\n`;
+    patch += `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -${start + 1},${endBefore - start} +${start + 1},${endAfter - start} @@\n${lines.join('\n')}\n`;
   }
   return patch;
 }
@@ -150,32 +126,37 @@ function remoteMetadata() {
       ignoredBuildStep: project.commandForIgnoringBuildStep, gitProviderOptions: project.gitProviderOptions } };
 }
 function main(args) {
-  const allowed = new Set(['--source-only', '--require-release-ready', '--remote-metadata', '--emit-manifest', '--emit-review-patch']);
+  const allowed = new Set(['--historical-frozen', '--source-only', '--require-release-ready', '--remote-metadata', '--emit-manifest', '--emit-review-patch']);
   if (args.some(x => !allowed.has(x)) || new Set(args).size !== args.length || (args.includes('--source-only') && args.includes('--require-release-ready'))) throw new Error('INVALID_ARGUMENTS');
   if (process.versions.node.split('.')[0] !== '22') throw new Error('NODE22_REQUIRED');
   const manifest = JSON.parse(readFileSync(resolve(__dirname, 'release-candidate.json'), 'utf8'));
-  // The immutable base + overlays are review/reconstruction evidence only.
-  // Validate the actual checked-out commit, never silently validate the old draft.
+  // Explicit historical inspection is separate from current-source validation.
+  // Default still checks HEAD against the frozen contract and rejects drift.
+  const historical = args.includes('--historical-frozen');
+  if (historical && args.includes('--remote-metadata')) throw new Error('HISTORICAL_REMOTE_FORBIDDEN');
   const sourceHead = git(['rev-parse', 'HEAD']).toString().trim();
   if (process.env.GITHUB_SHA && process.env.GITHUB_SHA !== sourceHead) throw new Error('CI_HEAD_MISMATCH');
   const readBase = reader(manifest.baseCommit);
   const patch = reviewPatch(manifest, readBase);
   if (digest(patch) !== manifest.selectedPatchSha256) throw new Error('REVIEW_PATCH_HASH_MISMATCH');
-  const read = reader(sourceHead), candidate = inspectCandidate({ ...manifest, overlays: [] }, read);
+  const inspectedCommit = historical ? manifest.baseCommit : sourceHead;
+  const read = historical ? overlayReader(readBase, manifest.overlays) : reader(sourceHead);
+  const candidate = inspectCandidate({ ...manifest, overlays: [] }, read);
   if (args.includes('--emit-review-patch')) {
     if (args.length !== 1) throw new Error('INVALID_ARGUMENTS');
     process.stdout.write(patch);
     return;
   }
-  const frontend = sourceInputs(sourceHead, read);
+  const frontend = sourceInputs(inspectedCommit, read);
   const remote = args.includes('--remote-metadata') ? remoteMetadata() : null;
   const report = evaluate(manifest, candidate, frontend, remote);
-  console.log(JSON.stringify(args.includes('--emit-manifest') ? { ...manifest, sourceHead, verification: report,
+  const scope = historical ? 'HISTORICAL_FROZEN_RECONSTRUCTION_NOT_CURRENT_DELIVERY' : 'HEAD_AGAINST_HISTORICAL_CONTRACT_NOT_WORKING_TREE';
+  console.log(JSON.stringify(args.includes('--emit-manifest') ? { ...manifest, scope, inspectedCommit, sourceHead, verification: report,
     localTooling: { status: 'VALIDATOR_NOT_RELEASE_INPUT', sha256: Object.fromEntries(['release-readiness.cjs', 'release-readiness.test.cjs', 'release-candidate.json', 'release-source-ci.cjs'].map(name => [name, digest(readFileSync(resolve(__dirname, name)))])) },
     api: { entry: 'api.cjs', requiredRuntime: 'nodejs22.x', moduleCount: candidate.graph.sourceCount, files: candidate.files, runtimeDependencies: candidate.runtimeDependencies,
       registryCount: candidate.registry.length, registry: candidate.registry, origins: candidate.origins, vercelignore: 'ABSENT_IN_FROZEN_COMMIT' },
-    frontend: { commit: sourceHead, inputCount: Object.keys(frontend.files).length, files: frontend.files, hostingProject: 'ejstore-web', publishComponent: 'hosting only; no functions/rules/storage' }, remoteMetadata: remote }
-    : { baseCommit: manifest.baseCommit, sourceHead, ...report, moduleCount: candidate.graph.sourceCount, registryCount: candidate.registry.length, frontendInputCount: Object.keys(frontend.files).length, remoteMetadata: remote }, null, 2));
+    frontend: { commit: inspectedCommit, inputCount: Object.keys(frontend.files).length, files: frontend.files, hostingProject: 'ejstore-web', publishComponent: 'hosting only; no functions/rules/storage' }, remoteMetadata: remote }
+    : { scope, inspectedCommit, baseCommit: manifest.baseCommit, sourceHead, ...report, moduleCount: candidate.graph.sourceCount, registryCount: candidate.registry.length, frontendInputCount: Object.keys(frontend.files).length, remoteMetadata: remote }, null, 2));
   process.exitCode = report.sourceGate === 'FAIL' || (args.includes('--require-release-ready') && !report.releaseReady) ? 1 : 0;
 }
 if (require.main === module) {

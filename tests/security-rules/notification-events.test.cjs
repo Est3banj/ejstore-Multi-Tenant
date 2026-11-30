@@ -18,19 +18,24 @@ function fixture(records, transport) {
     return { exists: !!records[path], data: () => records[path] };
   };
   const logger = { child() { return this; }, warn() {}, info() {} };
+  const config = { db, admin: { firestore: {
+    Timestamp: { fromMillis: milliseconds => ({ toMillis: () => milliseconds }) },
+    FieldValue: { serverTimestamp: () => 'synthetic-timestamp' },
+  } }, createModuleLogger: () => logger };
   function load(file, replacements) {
     const module = { exports: {} }, localRequire = createRequire(file);
     vm.runInThisContext(`(function(require,module,exports){${readFileSync(file, 'utf8')}\n})`, { filename: file })(
       name => Object.hasOwn(replacements, name) ? replacements[name] : localRequire(name), module, module.exports);
     return module.exports;
   }
+  const delivery = load(require.resolve('../../functions/services/notificationDelivery'), { '../config': config });
   const helpers = load(require.resolve('../../functions/services/notificationTriggers'), {
-    '../config': { db, admin: { firestore: { FieldValue: { serverTimestamp: () => 'synthetic-timestamp' } } }, createModuleLogger: () => logger },
+    '../config': config, './notificationDelivery': delivery,
     '../telegram': {
-      sendTelegramAdminNotification: (...args) => { messages.push(args); return transport?.(); },
-      sendTelegramResellerNotification: (...args) => messages.push(args),
+      sendTelegramAdminNotification: async (...args) => { messages.push(args); await transport?.(); return true; },
+      sendTelegramResellerNotification: (...args) => { messages.push(args); return true; },
     },
-    '../email': { sendEmail: (...args) => emails.push(args), buildTicketResponseEmail: () => 'synthetic-email' },
+    '../email': { sendEmail: (...args) => { emails.push(args); return { ok: true }; }, buildTicketResponseEmail: () => 'synthetic-email' },
   });
   // External Firebase v1 registration boundary only; callback/helper logic is real.
   const register = (path, event) => callback => {
@@ -58,7 +63,7 @@ test('provider checkout event and HTTP notifier never request QR/manual approval
     const records = { [`recharges/${id}`]: { provider, userId: 'owner', amount: 1000, status: 'pending' }, 'customers/owner': { tenantId: 'a', balance: 50 } };
     const f = fixture(records);
     await f.events.onNewRecharge({}, { params: { rechargeId: id } });
-    await f.helpers.onNuevaRecarga({ rechargeId: id }, { auth: { uid: 'owner' } });
+    await f.helpers.onNuevaRecarga({ rechargeId: id }, { auth: { uid: 'owner', token: {} } });
     assert.equal(f.messages.length, 0); assert.equal(f.emails.length, 0); assert.equal(f.writes.length, 0);
     assert.equal(records['customers/owner'].balance, 50);
     assert.ok(f.reads.every(path => path === `recharges/${id}`));
@@ -68,10 +73,13 @@ test('provider checkout event and HTTP notifier never request QR/manual approval
 test('QR notification is shared and deduplicated across HTTP and event retries without approval', async () => {
   const records = { 'recharges/qr': { userId: 'owner', amount: 1000, status: 'pending' }, 'customers/owner': { tenantId: 'a', balance: 50 } };
   const f = fixture(records);
-  await f.helpers.onNuevaRecarga({ rechargeId: 'qr' }, { auth: { uid: 'owner' } });
+  await f.helpers.onNuevaRecarga({ rechargeId: 'qr' }, { auth: { uid: 'owner', token: {} } });
   await f.events.onNewRecharge({}, { params: { rechargeId: 'qr' } });
   assert.equal(f.messages.length, 1); assert.equal(f.emails.length, 0);
-  assert.deepEqual(f.writes, [{ path: 'recharges/qr', patch: { notifiedAt: 'synthetic-timestamp' } }]);
+  assert.ok(f.writes.every(write => write.path === 'recharges/qr'));
+  assert.equal(f.writes.filter(write => 'notifiedAt' in write.patch).length, 1);
+  assert.equal(records['recharges/qr'].notifiedAt, 'synthetic-timestamp');
+  assert.deepEqual(records['recharges/qr'].notifiedAtDelivery, { status: 'sent', sent: { admin: true } });
   assert.equal(records['recharges/qr'].status, 'pending'); assert.equal(records['customers/owner'].balance, 50);
 });
 
@@ -83,6 +91,7 @@ test('gen1 event stays pending until its notification transport completes', asyn
   const event = f.events.onNewRecharge({}, { params: { rechargeId: 'qr' } }).then(() => { completed = true; });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.messages.length, 1); assert.equal(completed, false);
+  assert.equal(f.writes.some(write => 'notifiedAt' in write.patch), false);
   finish(); await event;
   assert.equal(completed, true);
 });
@@ -91,13 +100,17 @@ test('ticket event/HTTP coexistence emits once per creation and resolved transit
   const records = { 'tickets/t': { tenantId: 'a', userId: 'owner', userRole: 'reseller', userEmail: 'fixture@example.invalid', status: 'pending' } };
   const f = fixture(records);
   await f.events.onTicketCreated({}, { params: { ticketId: 't' } });
-  await f.helpers.onTicketCreated({ ticketId: 't' }, { auth: { uid: 'owner' } });
+  await f.helpers.onTicketCreated({ ticketId: 't' }, { auth: { uid: 'owner', token: {} } });
   assert.equal(f.messages.length, 1);
   await f.events.onTicketUpdated({}, { params: { ticketId: 't' } });
   assert.equal(f.emails.length, 0);
   records['tickets/t'].status = 'resolved';
   await f.events.onTicketUpdated({}, { params: { ticketId: 't' } });
-  await f.helpers.onTicketUpdated({ ticketId: 't' }, { auth: { uid: 'owner' } });
+  await assert.rejects(f.helpers.onTicketUpdated({ ticketId: 't' }, { auth: { uid: 'owner', token: {} } }), { code: 'permission-denied' });
+  await f.helpers.onTicketUpdated({ ticketId: 't' }, { auth: { uid: 'admin', token: { role: 'admin', tenantId: 'a' } } });
   assert.equal(f.messages.length, 3); assert.equal(f.emails.length, 1);
-  assert.deepEqual(f.writes.map(x => Object.keys(x.patch)), [['notifiedAt'], ['resolvedNotifiedAt']]);
+  assert.ok(f.writes.every(write => write.path === 'tickets/t'));
+  assert.equal(f.writes.filter(write => 'notifiedAt' in write.patch).length, 1);
+  assert.equal(f.writes.filter(write => 'resolvedNotifiedAt' in write.patch).length, 1);
+  assert.deepEqual(records['tickets/t'].resolvedNotifiedAtDelivery, { status: 'sent', sent: { reseller: true, admin: true, email: true } });
 });

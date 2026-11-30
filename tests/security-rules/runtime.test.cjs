@@ -217,14 +217,14 @@ test('actual HTTP creation requires the purchase owner and returns only an opaqu
   assert.equal((await request(other, options)).status, 404);
 });
 
-test('root wrapper initializes once and exposes 52 callable routes including private link creation', () => {
+test('root wrapper initializes once and exposes 54 callable routes including server ticket writers', () => {
   const lock = JSON.parse(readFileSync(resolve(root, 'api/package-lock.json'), 'utf8'));
   assert.equal(require('express/package.json').version, lock.packages['node_modules/express'].version);
   const r = runtime();
   assert.equal(r.calls.init, 1);
-  assert.equal(Object.keys(r.registry).length, 52);
+  assert.equal(Object.keys(r.registry).length, 54);
   for (const name of ['getWompiConfig', 'saveWompiConfig', 'getWompiAvailability',
-    'getWompiQuote', 'createWompiCheckout', 'reconcileWompiPayment']) {
+    'getWompiQuote', 'createWompiCheckout', 'reconcileWompiPayment', 'createTicket', 'closeTicket']) {
     assert.equal(r.registry[name].auth, 'bearer');
     assert.equal(typeof r.registry[name].handler, 'function');
   }
@@ -282,12 +282,14 @@ test('explicit custom origin works; its siblings and suffixes do not', async () 
 });
 
 test('public POST uses actual aggregate, no credentials or wildcard CORS', async () => {
-  const response = await request(runtime(), { headers: { Origin: origins[2] } });
-  assert.equal(response.status, 200);
-  assert.deepEqual(response.body, { result: { available: 0 } });
-  assert.equal(response.headers['access-control-allow-origin'], origins[2]);
-  assert.equal(response.headers['access-control-allow-credentials'], undefined);
-  assert.equal(response.headers['cache-control'], undefined);
+  for (const origin of [origins[2], origins[3]]) {
+    const response = await request(runtime(), { headers: { Origin: origin } });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body, { result: { available: 0 } });
+    assert.equal(response.headers['access-control-allow-origin'], origin);
+    assert.equal(response.headers['access-control-allow-credentials'], undefined);
+    assert.equal(response.headers['cache-control'], undefined);
+  }
 });
 
 test('absent Origin preserves server-to-server public and authenticated access', async () => {
@@ -303,16 +305,18 @@ test('absent Origin preserves server-to-server public and authenticated access',
 });
 
 test('private missing/invalid Bearer fails before database access, with no-store and CORS', async () => {
-  for (const authorization of [undefined, 'Bearer invalid', 'Basic synthetic-owner']) {
-    const r = runtime();
-    const response = await request(r, { path: '/api/getPurchaseCredentials', headers: {
-      Origin: origins[2], ...(authorization ? { Authorization: authorization } : {}),
-    } });
-    assert.equal(response.status, 401);
-    assert.equal(response.body.error.code, 'unauthenticated');
-    assert.equal(response.headers['cache-control'], 'private, no-store');
-    assert.equal(response.headers['access-control-allow-origin'], origins[2]);
-    assert.equal(r.calls.db, 0);
+  for (const origin of [origins[2], origins[3]]) {
+    for (const authorization of [undefined, 'Bearer invalid', 'Basic synthetic-owner']) {
+      const r = runtime();
+      const response = await request(r, { path: '/api/getPurchaseCredentials', headers: {
+        Origin: origin, ...(authorization ? { Authorization: authorization } : {}),
+      } });
+      assert.equal(response.status, 401);
+      assert.equal(response.body.error.code, 'unauthenticated');
+      assert.equal(response.headers['cache-control'], 'private, no-store');
+      assert.equal(response.headers['access-control-allow-origin'], origin);
+      assert.equal(r.calls.db, 0);
+    }
   }
 });
 

@@ -17,6 +17,9 @@ const credentials = (environment = 'prod') => ({ enabled: true, environment,
 async function user(role, tenant = tenantId) {
   const record = await auth.createUser({ email: `${randomUUID()}@example.invalid`, password: 'synthetic-test-only' });
   await auth.setCustomUserClaims(record.uid, { role, ...(tenant ? { tenantId: tenant } : {}) });
+  if (['client', 'customer'].includes(role) && tenant) {
+    await db.collection('users').doc(record.uid).set({ customerTenantId: tenant });
+  }
   return { auth: { uid: record.uid, token: { role, email_verified: true } } };
 }
 beforeEach(async () => {
@@ -191,13 +194,30 @@ test('mixed environment keys and incomplete enable are rejected; disable preserv
   await saveWompiConfig({ tenantId, enabled: false }, adminCtx);
   assert.deepEqual(await getWompiAvailability({}, customer), { enabled: false }); await assert.rejects(create());
 });
-test('claims are required; mutable customer tenant and client-supplied beneficiary cannot reroute payment', async () => {
+test('server membership is required; mutable customer tenant and client-supplied beneficiary cannot reroute payment', async () => {
   await config(); await db.collection('customers').doc(customer.auth.uid).update({ tenantId: 'other' });
   await assert.rejects(create());
   await db.collection('customers').doc(customer.auth.uid).update({ tenantId });
   const missing = await user('client', null);
   await db.collection('customers').doc(missing.auth.uid).set({ tenantId, balance: 0 });
   assert.deepEqual(await getWompiAvailability({}, missing), { enabled: false });
+});
+
+test('server-enrolled customer without role claims can quote, create and resume Wompi checkout', async () => {
+  await config();
+  await auth.setCustomUserClaims(customer.auth.uid, {});
+  const result = await create();
+  assert.equal((await db.collection('wompi_intents').doc(result.reference).get()).data().tenantId, tenantId);
+  assert.equal((await createWompiCheckout({ rechargeId: result.reference }, customer)).checkoutUrl, result.checkoutUrl);
+  assert.equal(await balance(), 10000);
+});
+
+test('Wompi rejects signed claim conflicting with server assignment before quote or intent', async () => {
+  await config();
+  await auth.setCustomUserClaims(customer.auth.uid, { role: 'client', tenantId: 'other' });
+  await assert.rejects(getWompiQuote({ amount: 50000 }, customer), { code: 'permission-denied' });
+  assert.equal((await db.collection('wompi_intents').where('userId', '==', customer.auth.uid).get()).size, 0);
+  assert.equal(await balance(), 10000);
 });
 test('server signs safe integer COP cents and persists private authority; checkout contains no secret', async () => {
   await config(); const result = await create();

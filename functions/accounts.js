@@ -1,13 +1,12 @@
-const { admin, db, createModuleLogger } = require('./config');
+const { admin, db } = require('./config');
 const { HttpsError } = require('./services/httpsError');
-const { notifyTicketResolvedOnce } = require('./services/notificationTriggers');
+const { notifyTicketResolvedOnce, validDocumentId } = require('./services/notificationTriggers');
+const { attemptNotification } = require('./services/notificationDelivery');
 const { getUserRole } = require('./auth');
 const { createPublicLinkHandlers } = require('./services/publicLinks');
 const { resolvePublicLink, createPublicLink } = createPublicLinkHandlers(db);
 
-const log = createModuleLogger('accounts');
-
-async function getPublicAccount(data, context) {
+async function getPublicAccount(data) {
   try {
     const link = await resolvePublicLink(data);
 
@@ -234,33 +233,38 @@ async function adminUpdateTicket(data, context) {
   if (role !== 'admin' && role !== 'superadmin') {
     throw new HttpsError('permission-denied', 'Solo administradores');
   }
-  const { ticketId, status, adminNotes } = data;
-  if (!ticketId) {
+  const { ticketId, status, adminNotes } = data || {};
+  if (!validDocumentId(ticketId)) {
     throw new HttpsError('invalid-argument', 'ticketId es requerido');
+  }
+  if ((status !== undefined && !['open', 'resolved', 'closed'].includes(status)) ||
+      (adminNotes !== undefined && (typeof adminNotes !== 'string' || adminNotes.length > 10000))) {
+    throw new HttpsError('invalid-argument', 'Estado o respuesta de ticket inválidos');
   }
 
   const ticketRef = db.collection('tickets').doc(ticketId);
-  const ticketDoc = await ticketRef.get();
-  if (!ticketDoc.exists) {
-    throw new HttpsError('not-found', 'Ticket no encontrado', { code: 'TICKET_NO_ENCONTRADO' });
-  }
-  const ticketData = ticketDoc.data();
-  if (role !== 'superadmin' && ticketData.tenantId !== callerTenantId) {
-    throw new HttpsError('permission-denied', 'No autorizado para esta operación', { code: 'NO_AUTORIZADO' });
-  }
+  await db.runTransaction(async (tx) => {
+    const ticketDoc = await tx.get(ticketRef);
+    if (!ticketDoc.exists) {
+      throw new HttpsError('not-found', 'Ticket no encontrado', { code: 'TICKET_NO_ENCONTRADO' });
+    }
+    const ticketData = ticketDoc.data();
+    if (role !== 'superadmin' && ticketData.tenantId !== callerTenantId) {
+      throw new HttpsError('permission-denied', 'No autorizado para esta operación', { code: 'NO_AUTORIZADO' });
+    }
 
-  const updateData = { updatedAt: admin.firestore.FieldValue.serverTimestamp() };
-  if (status !== undefined) updateData.status = status;
-  if (adminNotes !== undefined) updateData.adminNotes = adminNotes;
-  await ticketRef.update(updateData);
+    const updateData = { updatedAt: admin.firestore.FieldValue.serverTimestamp() };
+    if (status !== undefined) updateData.status = status;
+    if (adminNotes !== undefined) updateData.adminNotes = adminNotes;
+    tx.update(ticketRef, updateData);
+  });
 
   // T4-gap fold (T5.4 pattern): the admin UI resolves tickets through this
   // callable, not updateTicket — without this call the T4 notification
   // (telegram reseller+admin + email) would never fire on the real flow.
   if (status === 'resolved') {
-    notifyTicketResolvedOnce(ticketId).catch((err) => {
-      log.warn({ err, ticketId }, 'Post-write ticket resolution notification failed');
-    });
+    const notification = await attemptNotification(() => notifyTicketResolvedOnce(ticketId));
+    return { success: true, ...(notification.status ? { notification } : {}) };
   }
 
   return { success: true };
