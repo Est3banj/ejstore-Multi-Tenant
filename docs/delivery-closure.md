@@ -1,5 +1,136 @@
 # Cierre de entrega local — 2026-11-30
 
+## Cierre conjunto sobre20da1f0 — revisión vigente
+
+Supersede la selección12 y el residual single del bloque siguiente. Integra importer,
+regresiones y paquete de contención previamente sin versionar en una selección
+exacta contra `20da1f05c899daae8f1af2eb389a763e3c313ce7`, con hashes en
+`delivery-selection-review.json:containmentClosure`. La propuesta histórica amplia
+del inventario NO es la lista del próximo commit. Los8 recipefiles ya están en HEAD.
+
+Hallazgo de tickets confirmado por código: antes autorizaba tenant de ticket/compra,
+pero no servicio/asignación ni vínculo persistido, y escribía en commits separados.
+Corrección acotada: Auth fresco por intento, ticket→compra y dueño customer/reseller,
+tenant del padre y asignación sold vigente dentro de la transacción; rollback conjunto
+cuenta+compra+ticket. Bulk conserva escrituras inline y permisos admin/superadmin;
+no modifica inventario bulk, otros handlers, notificaciones ni arquitectura global.
+
+Source manifest/config/helpers/tests y evidencia compacta necesaria se seleccionan
+explícitamente. Reportes locales generados y TAP se excluyen/preservan; el digest de
+paquete ya no incorpora archivos incidentales y sí incluye tests/runner externos.
+No se altera base/ancla del checker, criterios globales ni hashes frozen.
+
+**GO técnico para solicitar commit local selectivo de21 rutas:5 modify +16 add,
+0 delete.** No autoriza stage/commit. Gates ejecutados sobre fuentes actuales:
+
+- `npm exec --offline --package=node@22 -- npm run validate:vercel`: **exit0**;
+  lint global/seleccionado40, checker con negativos, boundary51, inventario584,
+  tipos frontend/backend; backend20/588 (importer24 + tickets18), API5/75,
+  frontend53/510, P080, reglas20/31/14, contratos221, handlers29/runtime23/events5,
+  histórico14+32 y YAML PASS. Sin skips/todo en selectores validados.
+- `PATH="$PWD/tests/security-tools/node_modules/.bin:$PATH" node tests/security-rules/run-containment.mjs`:
+  **exit0,512/512**, Node20.19.0/emulador1.20.4; sin omitidos/cancelados.
+- `node rules/containment/verify.mjs`: **exit0**, disponibilidad14/14 y guard de
+  2 lecturas/9 escrituras/4 helpers; resto de bytes de reglas idénticos al baseline.
+- `git diff --check` e índice vacío: **exit0**. Gate completo incluye negativos de
+  base coordinada, fuente desconocida aun committed, promoción fuera de alcance,
+  tombstone, bytes/patch y metadata. No se cambia código/ancla del checker.
+
+Log integral local `selection-close-gate.log` en scratch aprobado; SHA256
+`f21aed091d0333f1b230a7de86bb29b0f3e257acf0428bda161e703047039d53`.
+Después del gate sólo se finalizan docs/review/inventario y manifiesto documental;
+se reejecuta guard/inventario, sin atribuir a ello una nueva corrida de suites.
+Hashes completos de21 y agregado externo en `selection-close-final-audit.json`;
+review omite selfhash/ciclo con inventario, que sí hashea review. Los reportes
+anteriores excluidos quedan como historia, con sus hashes/source previos intactos.
+Cache/excluidos/events/locks/configs activos preservados mediante snapshot hash-only
+de590 archivos; sólo4 evidencias generadas excluidas se regeneran por sus runners.
+Sin stage/commit/push/build/deploy ni operaciones cloud. Release NO-GO: artefactos de
+nueva API/candidato rules y procedencia, Linux/E2E, preflight y política histórica
+siguen separados. Auth y Firestore no forman una transacción; importer atómico por
+línea, no por archivo, sin idempotencia nueva. No se certifica aislamiento global.
+
+Resumen de continuidad (sin Task/Engram invocables): objetivo integrar selección y
+cerrar guard; logrado inventario explícito, corrección tickets y suites verdes.
+Hallazgos:19 altas previas incluían evidencia generada; recipe8 ya committed;
+ticket single carecía de prueba del padre/assignment. Próximo paso: autorización
+local selectiva de21 rutas, luego artefactos/publicación por decisión separada.
+Rutas relevantes: accounts.js, importer/ticketInventoryAdmin tests, containment,
+tests/security-rules/{containment.test,run-containment}.mjs y estos4 docs de cierre.
+
+## Ajuste createAccountWithProfiles — UPDATED_UNCOMMITTED, validación local
+
+Sobre HEAD conservado `20da1f05c899daae8f1af2eb389a763e3c313ce7`:
+`functions/accounts.js` SHA256
+`171229fcb232d5356bf876038cfce2cda09b118aea2674898d2a0d13a0166e49`.
+Admin SDK omite rules: comparar token tenant contra payload no autoriza el path
+del servicio. Ahora consulta Auth actual, rechaza disabled/roles distintos de
+admin o superadmin, toma autoridad del servicio y valida payload coincidente.
+Revalida Auth y padre antes de escrituras en cada intento transaccional. Admin
+same-tenant y superadmin global legítimos conservados; no autoridad de customers.
+Cuenta+perfiles atómicos por línea (máximo499 perfiles), counts postcommit y error
+genérico sin secretos. Legacy/importación/credenciales/tipos stock conservados.
+
+Comandos exactos bajo Node22.23.5 salvo contención Node20.19.0:
+
+```sh
+npm exec --offline --package=node@22 -- npm run validate:vercel
+npm exec --offline --package=node@22 -- node tests/security-rules/run-backend.mjs
+npm exec --offline --package=node@22 -- npm run typecheck
+npm exec --offline --package=node@22 -- npm --prefix functions run typecheck
+npm exec --offline --package=node@22 -- npm run test:api
+npm exec --offline --package=node@22 -- npm run test:run
+npm exec --offline --package=node@22 -- node --require ./tests/security-rules/loopback-only.cjs --test tests/security-rules/release-readiness.test.cjs
+npm exec --offline --package=node@22 -- node tests/security-p0/run.mjs
+npm exec --offline --package=node@22 -- node tests/security-rules/manual-validation.mjs membership
+npm exec --offline --package=node@22 -- node tests/security-rules/manual-validation.mjs
+python3 tests/security-tools/check-workflow.py
+node rules/containment/compatibility.mjs --local-inventory
+node rules/containment/prepare.mjs
+node tests/security-rules/run-containment.mjs
+node rules/containment/verify.mjs
+git diff --check
+```
+
+**Gate integral exit1**, no se lo declara PASS: lint seleccionado40/global,
+checker1 y frontera51 PASS; inventario falla `Unreviewed source path:
+functions/tests/integration/accountImportAdmin.test.js`. No se regeneró el
+inventario masivo ni se incorporaron automáticamente19 archivos de contención.
+Checks restantes ejecutados independientemente: backend19/570 (**importer24**),
+API5/75, raíz53/510, typechecks, histórico14+32, P080, membership20,
+reglas31/availability14, contratos frontend, handlers29/runtime23/events5 y YAML
+PASS. Evidencia detallada en `rules/containment/api-import-authorization.json`.
+
+Pruebas nuevas: ataque admin foreign con payload propio frente a padre ajeno sin
+writes; admin local/superglobal válidos; padre inexistente/tenant inválido;
+payload contradictorio; roles actuales revocados/client/reseller/tenantless,
+disabled, anónimo; traslado de padre tras precheck; retry SDK real con abort
+inyectado y padre cambiado; rollback tras staging de cuenta+perfiles sin huérfanos
+ni contadores falsos; frontera499 y rechazo500 sin partir atomicidad. Primera
+corrida182 tuvo5 expectativas HTTP erróneas (400 vs409 y403 vs401), corregidas
+contra mapa existente/Auth real, sin relajar denegaciones. P0 inicial no arrancó
+por8088 ocupado al paralelizar runners; ejecución secuencial final PASS. Primer
+intento de512 rechazó hash de compatibilidad previo; manifiesto regenerado antes
+de suite final. No se ocultan esos intentos ni se acreditan como PASS.
+
+Callers y hermano residual documentados en README: sólo modal vía API; rama
+single de updateTicketCredentials sigue sin validar padre de inventario, fuera
+del importer. Atomicidad por línea, no archivo; reintentar puede duplicar imports.
+Auth no es atómico con Firestore aunque se reconsulta en cada intento. Rules
+contienen acceso directo; API local corregida contiene ESTE writer Admin SDK.
+Ninguno acredita aislamiento global o handler productivo actualizado.
+
+Selección nueva **12 rutas** (10 revisiones +2 altas), lista exacta en evidencia;
+8 revisiones corresponden a docs/evidencia del paquete previo de19, sin mezclar
+sus19 altas como selección nueva. Cache/excluidos/events, locks/configs activos,
+source de reglas13542bytes SHA2bd7e819… y bytes fuera de scope preservados.
+Fuente es UPDATED_UNCOMMITTED, no appb203392 ni receta20da1f0 ni bundle anterior.
+No build/empaquetado nuevo, stage/commit/push/deploy ni consultas productivas.
+Sin Task/Engram disponibles: este cierre conserva goal, decisiones, resultados y
+próximo paso. Revisar selección acotada y resolver inventario antes de versionar;
+build posterior requiere autorización propia y ref revisado. Publicación rules
+requiere autorización separada y revalidación remota reciente. NO-GO release.
+
 ## BLOQUE1 — fuente congelada, GO solicitar commit / release NO-GO
 
 Delta vigente26 modify,0 add/delete contra b3f32ca; lista autoritativa en review.json

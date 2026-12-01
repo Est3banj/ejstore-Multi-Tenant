@@ -1,5 +1,44 @@
 # Revisión de selección antes de versionar — 2026-11-30
 
+## Cierre conjunto vigente contra20da1f0
+
+La selección autoritativa del próximo commit es
+`delivery-selection-review.json:containmentClosure.exactDelta.paths`, NO las listas
+históricas de abajo ni la propuesta global contra b463d89. Integra corrección de
+importer, prueba nueva y paquete de contención sin versionar. La revisión del hermano
+`updateTicketCredentials` confirmó ausencia de prueba del padre/asignación y commits
+parciales: se corrige en el mismo archivo, con regresión específica de tickets.
+Se preservan admin/root, reventa inline y asignación de perfil con padre compartido.
+
+Ocho archivos recipe ya en20da1f0 se declaran como rutas revisadas del inventario
+histórico, pero NO como altas del delta actual ni evidencia de build nuevo. El guard
+conserva ancla966d00d/base b463d89, negativos de rutas desconocidas y tombstones.
+Las nuevas rutas tienen disposición explícita; los reportes generados y TAP quedan
+excluidos en disco. Manifiesto, baseline remoto compacto y compatibilidad estática
+son inputs reproducibles; no acreditan metadata remota reciente ni UX live.
+
+Ver cierre vigente en delivery-closure para resultados finales y preservación.
+Sin autorización Git/build/publicación. Release NO-GO independiente.
+
+**Dictamen final: GO solicitar commit local de21 rutas (5 modify/16 add/0 delete).**
+Gate integral completo exit0: backend588, API75, frontend510, P080, reglas20/31/14,
+contratos221, lint/tipos/checkers PASS; contención512 y guard/disponibilidad14 PASS.
+Tickets18 comprueban parent foreign/missing/invalid, vínculo/dueño/asignación,
+tenant hijo/índice, reventa bulk, single perfil, Auth revocado, retry y rollback.
+El importer24 HTTP/Auth/Firestore queda integrado por el selector existente
+case-insensitive `admin`; el test ticketInventoryAdmin usa el mismo selector, sin
+modificar runner ni agregar pruebas fuera del gate. La ausencia de proof single
+es defecto corregido, no deuda descartada para terminar antes.
+
+Las21 rutas son4 docs, accounts.js,2 tests de integración,12 inputs de contención
+y2 tests/runner de reglas. Seis reportes/TAP generados se excluyen y preservan;
+cuatro se regeneran sólo como evidencia local. Los otros excluidos previos,
+events/cache,8 recipefiles y manifest/locks activos se comparan por hash.
+No hay inputs ejecutables nuevos con rutas de máquina; las referencias de máquina
+en docs históricos se conservan como evidencia previa, no prerrequisitos nuevos.
+La metadata compacta remota/compatibilidad se revisó como hashes/IDs de reglas y
+assets públicos, sin datos de clientes ni tokens. No se consultó cloud.
+
 ## Revisión financiera durable sobre b3f32ca — GO técnico local / release NO-GO
 
 Unidad nueva exacta:24 rutas modify,0 add/delete en

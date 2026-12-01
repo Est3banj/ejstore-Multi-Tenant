@@ -1000,6 +1000,13 @@
       "reason": "Already in HEAD; no new commit entry."
     },
     {
+      "path": "functions/tests/integration/accountImportAdmin.test.js",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
       "path": "functions/tests/integration/admin.test.js",
       "origin": "untracked",
       "action": "include",
@@ -1162,6 +1169,13 @@
     },
     {
       "path": "functions/tests/integration/telegram.test.js",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "functions/tests/integration/ticketInventoryAdmin.test.js",
       "origin": "untracked",
       "action": "include",
       "disposition": "candidate_core",
@@ -1712,6 +1726,188 @@
       "action": "include",
       "disposition": "already_in_base_no_commit_entry",
       "reason": "Already in HEAD; no new commit entry."
+    },
+    {
+      "path": "rules/containment/README.md",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/api-availability.tap",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "exclude",
+      "reason": "Generated local evidence, not source: reports may retain machine scratch paths; large emulator logs are synthetic diagnostics. Preserve bytes on disk; regenerate only via reviewed runners. Source manifest and compact remote/compatibility evidence are explicit reproducibility inputs. No deployment approval."
+    },
+    {
+      "path": "rules/containment/api-import-authorization.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "exclude",
+      "reason": "Generated local evidence, not source: reports may retain machine scratch paths; large emulator logs are synthetic diagnostics. Preserve bytes on disk; regenerate only via reviewed runners. Source manifest and compact remote/compatibility evidence are explicit reproducibility inputs. No deployment approval."
+    },
+    {
+      "path": "rules/containment/baseline-to-containment.patch",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/compatibility.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/compatibility.mjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/emulator.tap",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "exclude",
+      "reason": "Generated local evidence, not source: reports may retain machine scratch paths; large emulator logs are synthetic diagnostics. Preserve bytes on disk; regenerate only via reviewed runners. Source manifest and compact remote/compatibility evidence are explicit reproducibility inputs. No deployment approval."
+    },
+    {
+      "path": "rules/containment/firebase.containment.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/firestore.containment.rules",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/manifest.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/prepare.mjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/preservation.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "exclude",
+      "reason": "Generated local evidence, not source: reports may retain machine scratch paths; large emulator logs are synthetic diagnostics. Preserve bytes on disk; regenerate only via reviewed runners. Source manifest and compact remote/compatibility evidence are explicit reproducibility inputs. No deployment approval."
+    },
+    {
+      "path": "rules/containment/preservation.mjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/remote-baseline.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/revalidate.cjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/test-results.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "exclude",
+      "reason": "Generated local evidence, not source: reports may retain machine scratch paths; large emulator logs are synthetic diagnostics. Preserve bytes on disk; regenerate only via reviewed runners. Source manifest and compact remote/compatibility evidence are explicit reproducibility inputs. No deployment approval."
+    },
+    {
+      "path": "rules/containment/verification.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "exclude",
+      "reason": "Generated local evidence, not source: reports may retain machine scratch paths; large emulator logs are synthetic diagnostics. Preserve bytes on disk; regenerate only via reviewed runners. Source manifest and compact remote/compatibility evidence are explicit reproducibility inputs. No deployment approval."
+    },
+    {
+      "path": "rules/containment/verify.mjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "scripts/artifact-recipe/README.md",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "scripts/artifact-recipe/build.py",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "scripts/artifact-recipe/package-lock.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "scripts/artifact-recipe/package.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "scripts/artifact-recipe/public-build-config.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "scripts/artifact-recipe/smoke.cjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "scripts/artifact-recipe/spa-audit.py",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "scripts/artifact-recipe/trace.mjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
     },
     {
       "path": "scripts/debug-admin-claims.cjs",
@@ -3394,6 +3590,13 @@
       "reason": "Already in HEAD; no new commit entry."
     },
     {
+      "path": "tests/security-rules/containment.test.mjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
       "path": "tests/security-rules/contract-dry-run.mjs",
       "origin": "tracked",
       "action": "include",
@@ -3793,6 +3996,13 @@
       "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
     },
     {
+      "path": "tests/security-rules/run-containment.mjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
       "path": "tests/security-rules/run.mjs",
       "origin": "tracked",
       "action": "include",
@@ -3989,17 +4199,17 @@
       {
         "path": "docs/delivery-closure.md",
         "action": "add",
-        "sha256": "66f8397f241f607bd90c757c98c8035cd149b8b6f65890245cd65266b7c48df6"
+        "sha256": "dd5b63cac1e9b386a3b0f292f0af741bbd51e51f87f54c43027c1112b95a261f"
       },
       {
         "path": "docs/delivery-selection-review.json",
         "action": "add",
-        "sha256": "10401f44adf3bffd9664e36b66cb3faf7c6b7d126b3c0d1eaf2830166ec32149"
+        "sha256": "23fe8b18aac72618c16b2bf46b4e725766a370eaf7cccb569473395322334410"
       },
       {
         "path": "docs/delivery-selection-review.md",
         "action": "add",
-        "sha256": "0921b85dfbb67d4ba095e0c1cb90e5701e4b91bf90c62f80833e8d487ae86758"
+        "sha256": "c678475420765cb2997ea64ff2ae868531a76fd4204a33e7c0aca2c7202b8988"
       },
       {
         "path": "docs/delivery-selection.json",
@@ -4079,8 +4289,8 @@
       {
         "path": "functions/accounts.js",
         "action": "modify",
-        "sha256": "079e2e7583a04051ac763de6b01f09debffd8ece46a019f21687e684b1c3a4de",
-        "patchSha256": "c3aac065c5006ce3cd95b5522910a6add85944782e4952d383620ba97eb80af2"
+        "sha256": "33356e4fd7cd3c97c9e49abd687374d181965895994a557e0686d54aa4b0c67f",
+        "patchSha256": "73bd3cf847b77092587b1b40698fbde72223952b9bc0f3e89afbc3673d985334"
       },
       {
         "path": "functions/admin.js",
@@ -4216,6 +4426,11 @@
         "patchSha256": "2722e47781253c32631ace7e15842e0bc51da918f81b2f806e4f39c1a575dc0c"
       },
       {
+        "path": "functions/tests/integration/accountImportAdmin.test.js",
+        "action": "add",
+        "sha256": "31d1cf00f12cc14289b4766241a683b6781855f04446f53f6deb3b0018bd4a49"
+      },
+      {
         "path": "functions/tests/integration/admin.test.js",
         "action": "add",
         "sha256": "56d9f559122d258c0d2d81cce02221fb2c71d60ca41098819cb2e825811b50db"
@@ -4334,6 +4549,11 @@
         "path": "functions/tests/integration/telegram.test.js",
         "action": "add",
         "sha256": "95168d79842765af1a3c98a4c56f5b390d69f1d2fdeb624f6d61f165ed492bf9"
+      },
+      {
+        "path": "functions/tests/integration/ticketInventoryAdmin.test.js",
+        "action": "add",
+        "sha256": "27f39b623354d93d6d3fdb3711243e4d793ac7aa6c60aa3bb3a31f0585558ebf"
       },
       {
         "path": "functions/tests/integration/tickets.test.js",
@@ -4615,6 +4835,106 @@
         "action": "modify",
         "sha256": "0f0b77e1df04c10099b6f0804453c66946e6c2590ffd9c33c426d33925d75390",
         "patchSha256": "90b6d5511a5e17401d4e5f3dee1a5cd247d38134a1a1b3c9bbf749251106dbc9"
+      },
+      {
+        "path": "rules/containment/baseline-to-containment.patch",
+        "action": "add",
+        "sha256": "615fbdbdbc944006a2f5b150d92d86cdc203bc8702c94c28d904d5e5009d3576"
+      },
+      {
+        "path": "rules/containment/compatibility.json",
+        "action": "add",
+        "sha256": "facd3e8b8589085510902b7c28b58c4763e9447532221f826a338d30f388102a"
+      },
+      {
+        "path": "rules/containment/compatibility.mjs",
+        "action": "add",
+        "sha256": "4f5106e4e29c4665eb055b82ce734bc57c45a2ee1d013db255f335c45b767774"
+      },
+      {
+        "path": "rules/containment/firebase.containment.json",
+        "action": "add",
+        "sha256": "282381b41d32042e90cfd16f846e97c0104de6cea1bb3b9a715566dcdb6ee0f3"
+      },
+      {
+        "path": "rules/containment/firestore.containment.rules",
+        "action": "add",
+        "sha256": "2bd7e8199e06c6484bc6de3cdec756805ec702448dcd39a709b5b144fe81e171"
+      },
+      {
+        "path": "rules/containment/manifest.json",
+        "action": "add",
+        "sha256": "2d6fed0263945305105bf1ebb308bb83703984b52a0f8e096e2360db8627007e"
+      },
+      {
+        "path": "rules/containment/prepare.mjs",
+        "action": "add",
+        "sha256": "c3f80fb285449ec66b1af3f7ffec6a21a195ba5999d9d3554534ece60c195ad6"
+      },
+      {
+        "path": "rules/containment/preservation.mjs",
+        "action": "add",
+        "sha256": "8048f21cdef9d487a8b75ad6de0b1e4d1a8b4d52ab4b7bf25db7bc89c4459411"
+      },
+      {
+        "path": "rules/containment/README.md",
+        "action": "add",
+        "sha256": "bcb8b52c92b93345a45dbe058463935a90e28f3c6237404a666b3dd81f2d7bda"
+      },
+      {
+        "path": "rules/containment/remote-baseline.json",
+        "action": "add",
+        "sha256": "b17c7e507f5eb6050165cc2019e384655c88513da4ed4af0d65f0992a4430a7d"
+      },
+      {
+        "path": "rules/containment/revalidate.cjs",
+        "action": "add",
+        "sha256": "9c96fa3014da736fa034adf7ae09b0ea6c86c90efdd0b0d3d718ab277cecd999"
+      },
+      {
+        "path": "rules/containment/verify.mjs",
+        "action": "add",
+        "sha256": "cfa72d02d1533fe0ae3159d2b5621872bb86d41c3f694ad36f097f0490ec1272"
+      },
+      {
+        "path": "scripts/artifact-recipe/build.py",
+        "action": "add",
+        "sha256": "39cb121b022134e261f76d4f666cff724cd649c24fe21578916b620f5b9044d6"
+      },
+      {
+        "path": "scripts/artifact-recipe/package-lock.json",
+        "action": "add",
+        "sha256": "900b7ac3319aec1b2cf549bb6eec57b1a69b96d759f645f0c67222d3b7b94293"
+      },
+      {
+        "path": "scripts/artifact-recipe/package.json",
+        "action": "add",
+        "sha256": "d1ab8f46bcc258c4669d36a2b1eb9e07710d33a630ecec7ec15b4c6b57efed6e"
+      },
+      {
+        "path": "scripts/artifact-recipe/public-build-config.json",
+        "action": "add",
+        "sha256": "87a4dce7be786f381ca543b4ad775df521849883eeed31c95aa83030ff0e8489"
+      },
+      {
+        "path": "scripts/artifact-recipe/README.md",
+        "action": "add",
+        "sha256": "60db740703c27275e475f761ce0c11b36df54bddf80fb7b88168b727ff957d43"
+      },
+      {
+        "path": "scripts/artifact-recipe/smoke.cjs",
+        "action": "add",
+        "sha256": "7afb9f005b4b7bb5d8de70901d79ac8f9d037df70a296b3e7c11e288c0f19d97"
+      },
+      {
+        "path": "scripts/artifact-recipe/spa-audit.py",
+        "action": "add",
+        "sha256": "92c87a0e49d3dc2f943b66f34295b0ad6213d2d2ca07f1d582aadf7ef88291b5"
+      },
+      {
+        "path": "scripts/artifact-recipe/trace.mjs",
+        "action": "add",
+        "sha256": "0a33d19516170d1d1485fb4985f8659966b8e2c5619b074f298db3bb8e7c47bf"
       },
       {
         "path": "scripts/delivery-inventory.mjs",
@@ -5525,6 +5845,11 @@
         "patchSha256": "bdf571890f8a4d335ba53666f68853915a9e03fdd186296a58d666b26146e63e"
       },
       {
+        "path": "tests/security-rules/containment.test.mjs",
+        "action": "add",
+        "sha256": "e1b348be9364e8e4148f00223cdf4331649936700573f40aae8fee39faf11c2f"
+      },
+      {
         "path": "tests/security-rules/contract-dry-run.mjs",
         "action": "modify",
         "sha256": "745969952250ada051fd20216d5c09195e2bb80b429cdf14e24984f46e4fca6f",
@@ -5709,6 +6034,11 @@
         "path": "tests/security-rules/run-backend.mjs",
         "action": "add",
         "sha256": "6467fc6813f450b1b0dd2920ad99bc82c7e37a1c03cbcea13d25e00cb0b1a32c"
+      },
+      {
+        "path": "tests/security-rules/run-containment.mjs",
+        "action": "add",
+        "sha256": "506059e8bb5a9deee451ea65bab03a8005d13c1cdc7657267daec1cc8d474f55"
       },
       {
         "path": "tests/security-rules/run.mjs",
