@@ -1,0 +1,10 @@
+{
+  "VITE_API_URL": "https://ejstore-api.vercel.app",
+  "VITE_FIREBASE_API_KEY": "AIzaSyBFKbAPP6umDp7wEFnMrXRrCMVrz3SyyQI",
+  "VITE_FIREBASE_AUTH_DOMAIN": "ejstore-web.firebaseapp.com",
+  "VITE_FIREBASE_PROJECT_ID": "ejstore-web",
+  "VITE_FIREBASE_STORAGE_BUCKET": "ejstore-web.firebasestorage.app",
+  "VITE_FIREBASE_MESSAGING_SENDER_ID": "1007364312106",
+  "VITE_FIREBASE_APP_ID": "1:1007364312106:web:f5f6db1aa37fc093a68753",
+  "VITE_FIREBASE_MEASUREMENT_ID": "G-ZH08WXNYW6"
+}
