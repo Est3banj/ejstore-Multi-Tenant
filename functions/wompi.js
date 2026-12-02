@@ -86,7 +86,7 @@ async function saveWompiConfig(data, context) {
 async function getWompiAvailability(data, context) {
   try {
     const identity = await owner(context);
-    if (data?.tenantId && data.tenantId !== identity.tenantId) return { enabled: false };
+    if (data?.tenantId && data.tenantId !== identity.tenantId) throw new HttpsError('permission-denied', 'No autorizado');
     if (data?.rechargeId) {
       if (!/^wompi_[a-f0-9]{48}$/.test(data.rechargeId)) return { enabled: false };
       const intent = (await intentRef(data.rechargeId).get()).data();
@@ -98,6 +98,9 @@ async function getWompiAvailability(data, context) {
     return { enabled: config?.enabled === true && completeConfig(config),
       ...(config?.enabled === true && completeConfig(config) ? { environment: config.environment } : {}) };
   } catch (error) {
+    // Enrollment failures need an actionable response, not a disabled-config
+    // result. Keep the authoritative membership check and its safe typed detail.
+    if (error instanceof HttpsError && error.details?.code === 'MEMBRESIA_PENDIENTE') throw error;
     if (error instanceof HttpsError && error.code === 'failed-precondition') return { enabled: false };
     throw error;
   }
@@ -143,7 +146,7 @@ async function createWompiCheckout(data, context) {
     if (!intent || intent.userId !== identity.uid || intent.tenantId !== identity.tenantId || intent.status !== 'pending') throw fail();
     const config = (await versionRef(intent.tenantId, intent.configVersion).get()).data();
     if (!completeConfig(config)) throw fail();
-    return { success: true, rechargeId: intent.reference, checkoutUrl: checkoutUrl(intent, config), widgetConfig: widgetConfig(intent, config), environment: intent.environment, feeQuote: intentQuote(intent) };
+    return { success: true, resumeOnly: true, rechargeId: intent.reference, checkoutUrl: checkoutUrl(intent, config), widgetConfig: widgetConfig(intent, config), environment: intent.environment, feeQuote: intentQuote(intent) };
   }
   const amount = quoteAmount(data);
   const key = data?.idempotencyKey;
@@ -172,7 +175,7 @@ async function createWompiCheckout(data, context) {
       if (!existing || existing.status !== 'pending' || existing.userId !== identity.uid || existing.tenantId !== identity.tenantId || existing.amount !== amount) throw fail();
       const saved = (await transaction.get(versionRef(existing.tenantId, existing.configVersion))).data();
       if (!completeConfig(saved)) throw fail();
-      return { reference: existing.reference, checkoutUrl: checkoutUrl(existing, saved), widgetConfig: widgetConfig(existing, saved), environment: existing.environment, feeQuote: intentQuote(existing) };
+      return { reference: existing.reference, resumeOnly: true, checkoutUrl: checkoutUrl(existing, saved), widgetConfig: widgetConfig(existing, saved), environment: existing.environment, feeQuote: intentQuote(existing) };
     }
     const { feePolicy, feeQuote, quoteHash } = currentQuote(identity, amount, config);
     if (typeof data?.expectedQuoteHash !== 'string' || data.expectedQuoteHash !== quoteHash) {
@@ -269,7 +272,7 @@ async function settleVerifiedPayment(intent, verified) {
     action: verified.status === 'APPROVED' ? 'approve' : 'reject', processedBy: 'wompi',
     wompiBeneficiaryRef: verified.status === 'APPROVED' && environment === 'prod'
       ? db.collection(intent.beneficiaryCollection).doc(intent.userId) : null,
-    wompiPayment: { transactionId: verified.id, reference: intent.reference, environment,
+    wompiPayment: { transactionId: verified.id, reference: intent.reference, environment, userId: intent.userId,
       amountInCents: verified.amount_in_cents, currency: verified.currency, status: verified.status } });
   if (!settled.duplicate) {
     // Deterministic notification, outside the monetary transaction. Failure
@@ -291,24 +294,28 @@ async function reconcileWompiPayment(data, context) {
   const intent = (await ref.get()).data();
   // Check ownership BEFORE loading credentials, consuming a lease or making HTTP.
   if (!intent || intent.userId !== identity.uid || intent.tenantId !== identity.tenantId) throw fail();
-  const result = { reference, status: intent.status, environment: intent.environment, providerChecked: false };
-  if (intent.status !== 'pending') return result;
-  const transactionId = intent.verifiedTransactionId || data?.transactionId;
+  const result = { reference, status: intent.status, environment: intent.environment, providerChecked: false,
+    ...(intent.reconciliationRequired ? { reconciliationRequired: true } : {}) };
+  const transactionId = data?.transactionId || intent.verifiedTransactionId;
+  if (intent.status !== 'pending' && (!data?.transactionId ||
+      (['approved', 'sandbox_approved'].includes(intent.status) && data.transactionId === intent.transactionId))) return result;
   if (!transactionId) return { ...result, requiresTransactionId: true };
   if (!validId(transactionId)) throw new HttpsError('invalid-argument', 'Identificador de transacción inválido');
   // Persistent per-intent lease bounds requests across processes and tabs. The
   // untrusted locator is NEVER persisted before a successful provider match.
   const claimed = await db.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
-    if (current.status !== 'pending' || current.reconcileAfterMs > Date.now()) return false;
+    if (current.reconcileAfterMs > Date.now()) return false;
     transaction.update(ref, { reconcileAfterMs: Date.now() + 15000 });
     return true;
   });
-  if (!claimed) return { ...result, status: (await ref.get()).data().status };
+  if (!claimed) return { ...result, status: (await ref.get()).data().status, verificationPending: true };
   const config = (await versionRef(intent.tenantId, intent.configVersion).get()).data();
   const verified = await retrievePayment(intent, config, transactionId, true);
   const status = await settleVerifiedPayment(intent, verified);
-  return { ...result, status, providerChecked: true };
+  const current = (await ref.get()).data();
+  return { ...result, status, providerChecked: true, reconciliationRequired: current.reconciliationRequired === true,
+    ...(verified.status === 'PENDING' && current.status !== 'pending' ? { verificationPending: true } : {}) };
 }
 
 async function wompiWebhook(req, res) {

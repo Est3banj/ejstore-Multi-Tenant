@@ -18,6 +18,8 @@ import RouteFallback from './components/RouteFallback';
 import ProfileCompletionHost from './components/ProfileCompletionHost';
 import { lazyWithRetry } from './utils/lazyRetry';
 import { logAnalyticsEvent } from './services/firebase';
+import { allowsSessionTenant, legacyStoreRedirect, storeRoute } from './utils/storePaths';
+import PublicMetadata from './components/PublicMetadata';
 
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
 const Home = lazyWithRetry(() => import('./pages/Home'));
@@ -118,10 +120,8 @@ const RESELLER_PANEL_SEGMENTS = [
   'historial-recargas',
 ];
 
-// Sincroniza el tenant resuelto con cada cambio de ruta: la URL (?v= / ?tenant= /
-// subdominio) es la fuente de verdad; el tenant de la sesión (admin/reseller) sólo
-// es DEFAULT cuando la URL no pide ninguna tienda. Así back/forward y cambios de
-// ?v= por SPA recargan/cleanan el tenant correcto en lugar de dejar el anterior.
+// Ruta > query legacy > subdominio. La sesión sólo aporta default en panel/login;
+// nunca transforma la landing pública en una tienda al restaurarse.
 const TenantUrlSync = (): null => {
   const location = useLocation();
 
@@ -130,10 +130,10 @@ const TenantUrlSync = (): null => {
     const { role, userTenantId } = useAuthStore.getState();
     const authDefault =
       role === 'admin' || role === 'superadmin' || role === 'reseller' ? userTenantId : null;
-    const desired = urlTenant || authDefault || null;
+    const desired = urlTenant || (allowsSessionTenant(location.pathname) ? authDefault : null) || null;
     const current = useTenantStore.getState().tenant?.id ?? null;
 
-    if (desired === current) return;
+    if (desired === current && (desired || !useTenantStore.getState().error)) return;
 
     if (desired) {
       useTenantStore.getState().loadTenant(desired);
@@ -152,8 +152,20 @@ const PublicRoutes = () => {
   const hasTenant = !!tenant;
   const location = useLocation();
 
+  // Root is marketing for EVERY session unless the URL explicitly asks for a store.
+  if (location.pathname === '/' && !detectTenantFromUrl()) {
+    const params = new URLSearchParams(location.search);
+    if (params.has('v') || params.has('tenant')) return <CustomerOriginGuard><NoTenantPage /></CustomerOriginGuard>;
+    return <CustomerOriginGuard><LandingPage /></CustomerOriginGuard>;
+  }
+
   if (loading || appLoading) {
     return <Loader />;
+  }
+
+  const requestedStore = storeRoute(location.pathname);
+  if (requestedStore && (!requestedStore.slug || !tenant || tenant.id !== requestedStore.slug || error)) {
+    return <CustomerOriginGuard><NoTenantPage /></CustomerOriginGuard>;
   }
 
   // Share links públicos /r/:token — SIN auth, SIN layout, SIN tenant.
@@ -235,13 +247,20 @@ const PublicRoutes = () => {
       <Route path="/historial-recargas" element={<MainLayoutWithBoundary />}>
         <Route index element={<HistorialRecargas />} />
       </Route>
+      <Route path="/tienda/:slug" element={<MainLayoutWithBoundary />}>
+        <Route index element={<Home />} />
+        <Route path="servicio/:id" element={<Product />} />
+        <Route path="compra-exitosa/:purchaseId" element={<PurchaseResult />} />
+        <Route path="mis-servicios" element={<MisServicios />} />
+        <Route path="historial-recargas" element={<HistorialRecargas />} />
+      </Route>
       <Route path="*" element={<Navigate to="/r/dashboard" replace />} />
     </>
   );
 
   const renderClientRoutes = () => (
     <>
-      <Route path="/" element={<MainLayoutWithBoundary />}>
+      <Route path="/tienda/:slug" element={<MainLayoutWithBoundary />}>
         <Route index element={<Home />} />
         <Route path="servicio/:id" element={<Product />} />
         <Route path="compra-exitosa/:purchaseId" element={<PurchaseResult />} />
@@ -310,10 +329,18 @@ const AdminRoutes = () => {
 const AppRoutes = () => {
   const location = useLocation();
   const { role, initialized } = useAuthStore();
+  const { tenant, loading: tenantLoading, error: tenantError } = useTenantStore();
   const isAdminRoute = location.pathname.startsWith('/admin');
+  const canonical = legacyStoreRedirect(location.pathname, location.search, location.hash, detectTenantFromUrl());
+  if (canonical) return <Navigate to={canonical} replace />;
 
-  // /login es la ruta única de login — accesible para TODOS sin importar el role
-  if (location.pathname === '/login') {
+  // Login global y entrada de tienda con retorno validado; no cambian los roles.
+  if (location.pathname === '/login' || (storeRoute(location.pathname)?.slug && storeRoute(location.pathname)?.path === '/login')) {
+    const slug = storeRoute(location.pathname)?.slug;
+    if (slug) {
+      if (tenantLoading || (!tenantError && tenant?.id !== slug)) return <Loader />;
+      if (tenantError || tenant?.id !== slug) return <NoTenantPage />;
+    }
     return <Login />;
   }
   
@@ -347,6 +374,7 @@ function App() {
       <PublicAccountEntry>
       <StoreProvider>
         <TenantUrlSync />
+        <PublicMetadata />
         <PageViewTracker />
         <InactivityLogout />
         <ProfileCompletionHost />

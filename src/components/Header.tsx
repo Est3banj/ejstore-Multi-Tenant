@@ -55,7 +55,7 @@ const Header = (): JSX.Element => {
   }, []);
 
   const handleLogoClick = (e: React.MouseEvent<HTMLAnchorElement>): void => {
-    if (window.location.pathname === '/') {
+    if (window.location.pathname === withTenantParam('/').split(/[?#]/)[0]) {
       e.preventDefault();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }

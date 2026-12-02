@@ -33,6 +33,7 @@ interface Recharge {
   provider?: string;
   feeQuote?: WompiFeeQuote;
   environment?: string | null;
+  reconciliationRequired?: boolean;
 }
 
 const statusConfig: Record<string, { label: string; color: string; icon: LucideIcon }> = {
@@ -46,6 +47,7 @@ const statusConfig: Record<string, { label: string; color: string; icon: LucideI
 const HistorialRecargas = (): JSX.Element => {
   const { role, user, initialized, loading: authLoading } = useAuthStore();
   const tenantId = useTenantStore(state => state.tenant?.id);
+  const supportPhone = useTenantStore(state => state.tenant?.whatsappNumber)?.replace(/\D/g, '');
   const scope = `${user?.uid || ''}:${tenantId || ''}:${role || ''}`;
   const currentScope = useRef(scope);
   currentScope.current = scope;
@@ -75,10 +77,11 @@ const HistorialRecargas = (): JSX.Element => {
       const reference = new URLSearchParams(window.location.search).get('wompi_ref');
       const locator = new URLSearchParams(window.location.search).get('id');
       if (locator && /^[A-Za-z0-9_-]{1,128}$/.test(locator) && result.recharges.some(item =>
-        item.id === reference && item.provider === 'wompi' && item.status === 'pending' && item.tenantId === tenantId && item.userId === user.uid)) {
+        item.id === reference && item.provider === 'wompi' && item.tenantId === tenantId && item.userId === user.uid)) {
         // Redirect fields are untrusted locators, never financial evidence.
-        const verification = await (role === 'reseller' ? customAdminCallable : customCallable)<{ status: string }>('reconcileWompiPayment', { tenantId, rechargeId: reference, transactionId: locator });
+        const verification = await (role === 'reseller' ? customAdminCallable : customCallable)<{ status: string; verificationPending?: boolean }>('reconcileWompiPayment', { tenantId, rechargeId: reference, transactionId: locator });
         if (currentScope.current !== scope || request.current !== sequence) return;
+        if (verification.data.verificationPending) throw new Error('Verification incomplete');
         if (['approved', 'sandbox_approved', 'rejected'].includes(verification.data.status)) {
           result = await getRechargeHistory(role === 'reseller');
           if (currentScope.current !== scope || request.current !== sequence) return;
@@ -138,9 +141,10 @@ const HistorialRecargas = (): JSX.Element => {
     <button className="btn-secondary" onClick={() => window.dispatchEvent(new CustomEvent('openAuthModal', { detail: 'login' }))}>Iniciar sesión para ver mi recarga</button>
   </div>;
 
-  const returnMessage = historyError ? 'No pudimos consultar la confirmación. Usá Actualizar para reintentar.'
+  const returnMessage = historyError ? 'No pudimos consultar la confirmación. Usá Actualizar para reintentar. No repitas el pago.'
     : loading ? 'Consultando el estado de tu recarga…'
       : !returnedRecharge ? 'Consultá tus recargas en esta cuenta y tienda. Si no aparece el pago, usá Actualizar o contactá al comercio.'
+        : returnedRecharge.reconciliationRequired ? 'Hay otro pago aprobado que requiere revisión de soporte. No repitas el pago.'
         : returnedRecharge.status === 'sandbox_approved' ? 'Pago de prueba confirmado. No acredita saldo real.'
           : returnedRecharge.status === 'approved' ? 'Pago confirmado por el servidor. Recarga aprobada.'
             : ['rejected', 'failed'].includes(returnedRecharge.status) ? 'El pago no fue aprobado. No se acreditó saldo.'
@@ -269,7 +273,11 @@ const HistorialRecargas = (): JSX.Element => {
               </thead>
               <tbody>
                 {recharges.map((recharge) => {
-                  const status = statusConfig[recharge.status] || statusConfig.pending;
+                  const status = recharge.reconciliationRequired
+                    ? { ...statusConfig.pending, label: 'Revisión requerida', icon: AlertCircle }
+                    : historyError && recharge.id === returnReference
+                      ? { ...statusConfig.pending, label: 'Confirmación pendiente' }
+                      : statusConfig[recharge.status] || statusConfig.pending;
                   const StatusIcon = status.icon;
                   return (
                     <tr key={recharge.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
@@ -295,7 +303,7 @@ const HistorialRecargas = (): JSX.Element => {
                       <td className="py-4 text-right pr-4">
                         {recharge.provider === 'wompi' && recharge.status === 'pending' ? (
                           <WompiPaymentOption amount={String(recharge.amount)} tenantId={recharge.tenantId} rechargeId={recharge.id} panel={role === 'reseller'} />
-                        ) : canVerify(recharge.status) ? (
+                         ) : recharge.provider !== 'wompi' && !recharge.id.startsWith('wompi_') && canVerify(recharge.status) ? (
                           <button
                             onClick={() => handleVerifyClick(recharge)}
                             className="flex items-center gap-1.5 px-3 py-1.5 bg-primary-600 hover:bg-primary-500 text-white rounded-lg text-xs font-medium transition-colors ml-auto"
@@ -410,11 +418,13 @@ const HistorialRecargas = (): JSX.Element => {
                           const msg = encodeURIComponent(
                             `Hola, hice una recarga de ${formatAmount(selectedRecharge.amount)} pero no se refleja. ID: ${selectedRecharge.id}.`
                           );
-                          window.open(`https://wa.me/57${selectedRecharge.customerPhone || '3101234567'}?text=${msg}`, '_blank');
+                          if (!supportPhone) return;
+                          window.open(`https://wa.me/${supportPhone}?text=${msg}`, '_blank');
                         }}
-                        className="w-full py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-medium transition-colors"
+                        disabled={!supportPhone}
+                        className="w-full py-2.5 bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors"
                       >
-                        Contactar por WhatsApp
+                        {supportPhone ? 'Contactar por WhatsApp' : 'WhatsApp no disponible'}
                       </button>
                     )}
                     <button

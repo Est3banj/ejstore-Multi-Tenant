@@ -4,6 +4,8 @@ import { db } from '../../services/firebase';
 import { customCallable } from '../../services/apiClient';
 import { Plus, ExternalLink, Loader2, Star, Search, Store, X, Loader } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { buildStorePath } from '../../utils/storePaths';
+import { APP_ORIGIN } from '../../utils/originGuard';
 
 interface Tenant {
   id: string;
@@ -18,7 +20,7 @@ interface Tenant {
 
 const SUBDOMAIN_RE = /^[a-z0-9-]+$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const STOREFRONT_URL_BASE = 'https://ejstreaming.shop/?v=';
+const storefrontUrl = (id: string) => APP_ORIGIN + buildStorePath(id);
 
 const emptyTenantForm = () => ({
   name: '',
@@ -99,7 +101,7 @@ const Tenants = (): JSX.Element => {
   };
 
   const openTenant = (tenantId: string) => {
-    window.open(`/?v=${tenantId}`, '_blank');
+    window.open(storefrontUrl(tenantId), '_blank', 'noopener,noreferrer');
   };
 
   const openCreate = () => {
@@ -129,7 +131,7 @@ const Tenants = (): JSX.Element => {
       setTenants((prev) => [...prev, { id: payload.subdomain, ...payload, isFeatured: false }]);
       setCreateOpen(false);
       setForm(emptyTenantForm());
-      showToast('success', `Tienda creada. URL: ${STOREFRONT_URL_BASE}${payload.subdomain}`);
+      showToast('success', `Tienda creada. URL: ${storefrontUrl(payload.subdomain)}`);
     } catch (err) {
       setFormError(tenantErrorMessage(err));
     } finally {
@@ -411,7 +413,7 @@ const Tenants = (): JSX.Element => {
                 />
                 <p className="text-white/40 text-xs mt-1">
                   {form.subdomain.trim()
-                    ? `La tienda quedará disponible en ${STOREFRONT_URL_BASE}${form.subdomain.trim()}`
+                    ? `La tienda quedará disponible en ${APP_ORIGIN}/tienda/${encodeURIComponent(form.subdomain.trim())}`
                     : 'Mínimo 3 caracteres: letras minúsculas, números y guiones'}
                 </p>
               </div>

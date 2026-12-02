@@ -12,7 +12,7 @@ const { requireCustomerTenant, assertTenantScope } = require('./services/custome
 
 const log = createModuleLogger('recharges');
 
-function runRechargeCreateTransaction(callback) {
+function runRechargeTransaction(callback) {
   return db.runTransaction(async tx => {
     try {
       return await callback(tx);
@@ -200,12 +200,13 @@ function isSenderAllowed(fromAddress, allowedSenders) {
 // TODO en UNA runTransaction. Lecturas antes de escrituras (regla Firestore).
 // Idempotente: reintentos/aprobaciones concurrentes = exactamente 1 crédito.
 async function settleRechargeTransaction({ rechargeRef, action, processedBy, processedByEmail, reason, paymentEmail, wompiPayment, wompiBeneficiaryRef, authorize }) {
-  return db.runTransaction(async (transaction) => {
+  return runRechargeTransaction(async (transaction) => {
     // The verified intent supplies a read-order hint, NOT credit authority.
     // Read this shared write target before the receipt: otherwise one commit
     // can hold the beneficiary while waiting for another reader's receipt.
     // Validate the hint against the intent read inside this transaction below.
     const earlyBeneficiary = wompiBeneficiaryRef ? await transaction.get(wompiBeneficiaryRef) : null;
+    const earlyLock = wompiPayment?.userId ? await transaction.get(db.collection('recharge_locks').doc(wompiPayment.userId)) : null;
     const snap = await transaction.get(rechargeRef);
     if (!snap.exists) {
       throw new HttpsError('not-found', 'Recarga no encontrada');
@@ -216,6 +217,7 @@ async function settleRechargeTransaction({ rechargeRef, action, processedBy, pro
     const intentRef = db.collection('wompi_intents').doc(rechargeRef.id);
     const intentSnap = await transaction.get(intentRef);
     const intent = intentSnap.exists ? intentSnap.data() : null;
+    const wompiLock = intent ? earlyLock || await transaction.get(db.collection('recharge_locks').doc(intent.userId)) : null;
     const feeQuote = intent ? require('./services/wompiFees').intentQuote(intent) : null;
     let wompiConsumptionRef = null;
     if (intent || data.provider === 'wompi' || rechargeRef.id.startsWith('wompi_')) {
@@ -224,22 +226,48 @@ async function settleRechargeTransaction({ rechargeRef, action, processedBy, pro
           wompiPayment.amountInCents !== intent.amountInCents || wompiPayment.currency !== 'COP' ||
           (action === 'approve') !== (wompiPayment.status === 'APPROVED') ||
           !['APPROVED', 'DECLINED', 'VOIDED', 'ERROR'].includes(wompiPayment.status) ||
+          (wompiPayment.userId && wompiPayment.userId !== intent.userId) ||
           data.userId !== intent.userId || data.tenantId !== intent.tenantId || data.amount !== intent.amount) {
         throw new HttpsError('failed-precondition', 'Esta recarga requiere confirmación verificada de Wompi');
-      }
-      if (intent.status !== 'pending') {
-        if (intent.transactionId === wompiPayment.transactionId) return { data, newStatus: intent.status, duplicate: true };
-        throw new HttpsError('failed-precondition', 'La recarga ya fue procesada');
       }
       const { hash } = require('./services/wompiProtocol');
       wompiConsumptionRef = db.collection('wompi_payment_consumptions')
         .doc(hash(`${intent.environment}:${wompiPayment.transactionId}`));
-      if ((await transaction.get(wompiConsumptionRef)).exists) {
+      const consumption = await transaction.get(wompiConsumptionRef);
+      if (consumption.exists && (consumption.data().rechargeId !== rechargeRef.id ||
+          consumption.data().tenantId !== intent.tenantId || consumption.data().environment !== intent.environment ||
+          consumption.data().transactionId !== wompiPayment.transactionId)) {
         throw new HttpsError('failed-precondition', 'La transacción ya fue utilizada');
+      }
+      if (!['pending', 'rejected', 'failed', 'expired', 'approved', 'sandbox_approved'].includes(intent.status) || data.status !== intent.status) {
+        throw new HttpsError('failed-precondition', 'Estado de recarga inconsistente');
+      }
+      const delivered = ['approved', 'sandbox_approved'].includes(intent.status);
+      const alreadyApproved = consumption.data()?.status === 'APPROVED' ||
+        (delivered && intent.transactionId === wompiPayment.transactionId);
+      if (alreadyApproved) return { data, newStatus: intent.status, duplicate: true };
+      // A provider transaction is an attempt, not the checkout itself. Keep
+      // every verified outcome; a failed attempt cannot veto later real funds.
+      const attempt = { rechargeId: rechargeRef.id, tenantId: intent.tenantId,
+        transactionId: wompiPayment.transactionId, environment: intent.environment,
+        status: wompiPayment.status, consumedAt: admin.firestore.FieldValue.serverTimestamp() };
+      if (delivered || (intent.status !== 'pending' && action !== 'approve')) {
+        const extraApproval = delivered && action === 'approve';
+        transaction.set(wompiConsumptionRef, { ...attempt, credited: false }, { merge: true });
+        if (extraApproval) {
+          // Never silently claim two paid transactions were delivered by one
+          // base credit. Persist an actionable exception without auto-refund.
+          transaction.update(intentRef, { reconciliationRequired: true });
+          transaction.update(rechargeRef, { reconciliationRequired: true });
+        }
+        return { data, newStatus: intent.status, duplicate: true, reconciliationRequired: extraApproval || data.reconciliationRequired === true };
+      }
+      if ((await transaction.get(db.collection('balanceTransactions').doc(rechargeRef.id))).exists) {
+        throw new HttpsError('failed-precondition', 'Recarga con asiento previo: requiere revisión');
       }
     }
 
-    if (data.status !== 'pending') {
+    if (data.status !== 'pending' && !(intent && action === 'approve' && ['rejected', 'failed', 'expired'].includes(intent.status))) {
       throw new HttpsError('failed-precondition', 'La recarga ya fue procesada', { code: 'RECARGA_YA_PROCESADA' });
     }
 
@@ -308,9 +336,19 @@ async function settleRechargeTransaction({ rechargeRef, action, processedBy, pro
       updateData.transactionId = wompiPayment.transactionId;
       // Private frozen authority wins over any mutable receipt metadata.
       updateData.feeQuote = feeQuote;
-      transaction.update(intentRef, { status: updateData.status, transactionId: wompiPayment.transactionId, processedAt: now });
-      transaction.create(wompiConsumptionRef, { rechargeId: rechargeRef.id, tenantId: intent.tenantId,
-        transactionId: wompiPayment.transactionId, environment: intent.environment, consumedAt: now });
+      const attemptHistory = intent.transactionId && intent.transactionId !== wompiPayment.transactionId
+        ? { previousPaymentAttempts: admin.firestore.FieldValue.arrayUnion({ transactionId: intent.transactionId,
+          status: intent.status, providerStatus: data.providerStatus || null, processedAt: intent.processedAt || null }) } : {};
+      const reconciliation = wompiPayment.verificationSource === 'administrative_provider_verification'
+        ? { reconciliation: { source: 'administrative_provider_verification', method: 'provider_get',
+          previousTransactionId: intent.transactionId || null, transactionId: wompiPayment.transactionId,
+          verifiedAt: wompiPayment.verifiedAt } } : {};
+      Object.assign(updateData, attemptHistory, reconciliation);
+      transaction.update(intentRef, { status: updateData.status, transactionId: wompiPayment.transactionId, processedAt: now,
+        ...attemptHistory, ...reconciliation });
+      transaction.set(wompiConsumptionRef, { rechargeId: rechargeRef.id, tenantId: intent.tenantId,
+        transactionId: wompiPayment.transactionId, environment: intent.environment,
+        status: wompiPayment.status, credited: creditBalance, consumedAt: now }, { merge: true });
     }
     transaction.update(rechargeRef, updateData);
 
@@ -332,7 +370,7 @@ async function settleRechargeTransaction({ rechargeRef, action, processedBy, pro
       });
     }
 
-    transaction.delete(db.collection('recharge_locks').doc(data.userId));
+    if (!intent || wompiLock?.data()?.rechargeId === rechargeRef.id) transaction.delete(db.collection('recharge_locks').doc(data.userId));
 
     return { data, newStatus: updateData.status, beneficiaryPath: beneficiaryRef ? beneficiaryRef.path : null };
   });
@@ -452,7 +490,7 @@ async function createRechargeRequest(data, context) {
   const lockRef = db.collection('recharge_locks').doc(userId);
   const keyedRef = rawIdempotencyKey ? db.collection('recharges').doc(`${userId}__${rawIdempotencyKey}`) : null;
 
-  const created = await runRechargeCreateTransaction(async (transaction) => {
+  const created = await runRechargeTransaction(async (transaction) => {
     const currentTenant = ['reseller', 'admin', 'superadmin'].includes(identity.role)
       ? identity.tenantId : await requireCustomerTenant(userId, transaction);
     if (currentTenant !== rechargeTenantId) {
@@ -867,6 +905,7 @@ async function getRechargeHistory(data, context) {
       resellerId: d.resellerId || null,
       provider: d.provider || 'qr',
       environment: d.environment || null,
+      ...(d.provider === 'wompi' && d.reconciliationRequired === true ? { reconciliationRequired: true } : {}),
       ...(d.provider === 'wompi' && d.feeQuote ? { feeQuote: d.feeQuote } : {}),
     };
   };

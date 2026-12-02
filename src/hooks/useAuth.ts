@@ -29,14 +29,14 @@ export const useAuth = () => {
   ) => {
     // Obtener el tenantId desde el store O desde la URL como fallback
     // La URL es más confiable porque se determina antes de que el store esté listo
-    const currentTenantId = tenant?.id || detectTenantFromUrl() || undefined;
+    const currentTenantId = detectTenantFromUrl() || tenant?.id || undefined;
     const user = await registerService(email, password, firstName, lastName, phone, currentTenantId);
     await refreshCustomer();
     return user;
   };
 
   const signInWithGoogle = async () => {
-    const currentTenantId = tenant?.id || detectTenantFromUrl() || undefined;
+    const currentTenantId = detectTenantFromUrl() || tenant?.id || undefined;
     const user = await signInWithGoogleService(currentTenantId);
     await refreshCustomer();
     return user;

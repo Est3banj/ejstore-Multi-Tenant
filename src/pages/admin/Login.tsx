@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { login } from '../../services/auth';
 import { useAuth } from '../../hooks/useAuth';
 import { useAuthStore, useTenantStore } from '../../store';
@@ -9,9 +9,13 @@ import { Lock, Mail, Eye, EyeOff } from 'lucide-react';
 import MeshBackground from '../../components/MeshBackground';
 import OtpVerifyPanel from '../../components/Auth/OtpVerifyPanel';
 import GoogleButton from '../../components/Auth/GoogleButton';
+import { storeLoginReturn, storeRoute } from '../../utils/storePaths';
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const slug = storeRoute(location.pathname)?.slug;
+  const customerReturn = slug ? storeLoginReturn(slug, location.search) : withTenantParam('/');
   const { tenant: settings } = useTenantStore();
   const storeRole = useAuthStore((s) => s.role);
   const storeInitialized = useAuthStore((s) => s.initialized);
@@ -65,10 +69,10 @@ const Login = () => {
       } else if (!emailVerified) {
         setStep('otp');
       } else {
-        navigate(withTenantParam('/'), { replace: true });
+        navigate(customerReturn, { replace: true });
       }
     }
-  }, [storeRole, storeInitialized, emailVerified, loading, googleLoading, navigate]);
+  }, [storeRole, storeInitialized, emailVerified, loading, googleLoading, navigate, customerReturn]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,7 +140,7 @@ const Login = () => {
         {/* Card */}
         <div className="bg-white/[0.03] backdrop-blur-sm border border-white/10 rounded-2xl p-8">
           {step === 'otp' ? (
-            <OtpVerifyPanel onVerified={() => navigate(withTenantParam('/'), { replace: true })} />
+            <OtpVerifyPanel onVerified={() => navigate(customerReturn, { replace: true })} />
           ) : (
             <>
               <form onSubmit={handleSubmit} className="space-y-5">
@@ -215,7 +219,7 @@ const Login = () => {
 
           <div className="mt-6 text-center">
             <a
-              href="/"
+              href={slug ? customerReturn : '/'}
               className="inline-flex min-h-10 items-center gap-2 text-white/30 hover:text-white/60 text-sm transition-colors"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

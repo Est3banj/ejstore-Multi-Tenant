@@ -68,6 +68,10 @@ export const RechargeModal = ({ onClose }: RechargeModalProps) => {
   const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'transfer' | 'wompi'>(() => hasRecentWompiPayment(user?.uid, role, tenantId, role === 'reseller') ? 'wompi' : 'transfer');
   const [wompiAvailability, setWompiAvailability] = useState<WompiAvailability>('loading');
+  const [wompiAvailabilityError, setWompiAvailabilityError] = useState('');
+  const updateWompiAvailability = useCallback((status: WompiAvailability, message = '') => {
+    setWompiAvailability(status); setWompiAvailabilityError(message);
+  }, []);
   useEffect(() => {
     if (wompiAvailability === 'disabled' || wompiAvailability === 'error') setPaymentMethod('transfer');
   }, [wompiAvailability]);
@@ -129,7 +133,8 @@ export const RechargeModal = ({ onClose }: RechargeModalProps) => {
 
   const handleWhatsapp = () => {
     const message = encodeURIComponent('Hola, quiero recargar saldo en mi cuenta. ¿Me puedes ayudar?');
-    const whatsappNumber = settings.whatsappNumber || '3101234567';
+    const whatsappNumber = settings.whatsappNumber?.replace(/\D/g, '');
+    if (!whatsappNumber) return;
     window.open(`https://wa.me/${whatsappNumber}?text=${message}`, '_blank');
   };
 
@@ -398,7 +403,7 @@ export const RechargeModal = ({ onClose }: RechargeModalProps) => {
             <div>
               <h3 className="text-white font-bold text-lg">{wompiFinal ? wompiStatusLabel : 'Recarga en proceso'}</h3>
               <p className="text-gray-400 text-sm mt-1">
-                {wompiFinal ? 'Estado confirmado por el servidor.' : 'Ya tenés una recarga pendiente. No podés crear otra hasta que se resuelva.'}
+                {wompiFinal ? 'Estado del pago confirmado.' : 'Ya tenés una recarga pendiente. No podés crear otra hasta que se resuelva.'}
               </p>
             </div>
 
@@ -479,7 +484,7 @@ export const RechargeModal = ({ onClose }: RechargeModalProps) => {
                 })}
               </div>
               {wompiAvailability === 'loading' && <p role="status" className="mt-2 text-xs text-white/50">Consultando otros métodos de pago…</p>}
-              {wompiAvailability === 'error' && <p role="status" className="mt-2 text-xs text-amber-300">No se pudo consultar Wompi. Podés seguir usando QR o transferencia.</p>}
+              {wompiAvailability === 'error' && <p role="status" className="mt-2 text-xs text-amber-300">{wompiAvailabilityError}</p>}
             </fieldset>
 
             <div className="mb-5 flex flex-col">
@@ -522,7 +527,7 @@ export const RechargeModal = ({ onClose }: RechargeModalProps) => {
 
             <div className="space-y-3">
               <div hidden={paymentMethod !== 'wompi'}>
-                <WompiPaymentOption key={tenantId} amount={amount} tenantId={tenantId} panel={role === 'reseller'} active={paymentMethod === 'wompi'} onResolved={resolveWompi} onAvailabilityChange={setWompiAvailability} />
+                <WompiPaymentOption key={tenantId} amount={amount} tenantId={tenantId} panel={role === 'reseller'} active={paymentMethod === 'wompi'} onResolved={resolveWompi} onAvailabilityChange={updateWompiAvailability} />
               </div>
               {paymentMethod === 'transfer' && <>
                 {/^\d+$/.test(amount) && Number.isSafeInteger(Number(amount)) && Number(amount) >= 1000
@@ -540,7 +545,8 @@ export const RechargeModal = ({ onClose }: RechargeModalProps) => {
 
               <button
                 onClick={handleWhatsapp}
-                className="w-full group relative touch-manipulation select-none text-white/60 py-2 px-3 rounded-xl flex items-center justify-center gap-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-400 active:bg-white/10"
+                disabled={!settings.whatsappNumber?.replace(/\D/g, '')}
+                className="w-full group relative touch-manipulation select-none text-white/60 py-2 px-3 rounded-xl flex items-center justify-center gap-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-400 active:bg-white/10 disabled:opacity-50"
               >
                 <div className="absolute inset-0 bg-green-500/5 opacity-0 group-hover:opacity-100 transition-opacity" />
                 <div className="flex items-center justify-center flex-shrink-0">
@@ -549,7 +555,7 @@ export const RechargeModal = ({ onClose }: RechargeModalProps) => {
                   </svg>
                 </div>
                 <div className="text-left relative z-10">
-                  <div className="font-medium text-sm">Hablar con asesor</div>
+                  <div className="font-medium text-sm">{settings.whatsappNumber?.replace(/\D/g, '') ? 'Hablar con asesor' : 'WhatsApp no disponible'}</div>
                 </div>
               </button>
             </div>
@@ -726,15 +732,17 @@ export const RechargeModal = ({ onClose }: RechargeModalProps) => {
                       const message = encodeURIComponent(
                         `Hola, realicé una transferencia pero no se refleja mi saldo.\n\nNombre: ${fullName}\nMonto: $${parseInt(amount || '0').toLocaleString()}\n\nNecesito ayuda con mi recarga.`
                       );
-                      const whatsappNumber = settings.whatsappNumber || '3101234567';
+                      const whatsappNumber = settings.whatsappNumber?.replace(/\D/g, '');
+                      if (!whatsappNumber) return;
                       window.open(`https://wa.me/${whatsappNumber}?text=${message}`, '_blank');
                     }}
-                    className="w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-medium transition-colors"
+                    disabled={!settings.whatsappNumber?.replace(/\D/g, '')}
+                    className="w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors"
                   >
                     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.195.194 1.666.179.47-.015 1.725-.652 1.972-1.469.247-.817.347-1.732.372-1.817.025-.085.025-.16.05-.248.025-.098.05-.198.075-.298.049-.099.124-.199.199-.347.074-.149.124-.298.174-.447.05-.149.025-.298-.025-.447-.049-.149-.174-.298-.347-.447-.174-.149-.347-.223-.52-.298-.174-.074-.347-.149-.52-.223-.174-.074-.298-.124-.447-.174-.149-.05-.223-.124-.298-.174-.074-.05-.124-.074-.174-.099-.149-.025-.223-.074-.298-.124-.074-.049-.149-.099-.223-.149z"/>
                     </svg>
-                    Contactar por WhatsApp
+                    {settings.whatsappNumber?.replace(/\D/g, '') ? 'Contactar por WhatsApp' : 'WhatsApp no disponible'}
                   </button>
                   <button
                     onClick={() => {

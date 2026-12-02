@@ -9,7 +9,7 @@ const { db, auth, admin } = fixture;
 const { hash, verifyEvent } = require('../../functions/services/wompiProtocol');
 const { DEFAULT_POLICY, calculateQuote, normalizePolicies } = require('../../functions/services/wompiFees');
 const { getWompiConfig, saveWompiConfig, getWompiAvailability, getWompiQuote, createWompiCheckout, reconcileWompiPayment, handleWompiEvent, wompiWebhook } = require('../../functions/wompi');
-const { processRecharge, checkRechargePayment, createRechargeRequest, getRechargeHistory } = require('../../functions/recharges');
+const { processRecharge, checkRechargePayment, createRechargeRequest, getRechargeHistory, settleRechargeTransaction } = require('../../functions/recharges');
 let tenantId, customer, adminCtx, calls;
 const credentials = (environment = 'prod') => ({ enabled: true, environment,
   publicKey: `pub_${environment}_SYNTHETIC`, privateKey: `prv_${environment}_SYNTHETIC`,
@@ -137,6 +137,236 @@ test('provider outage stays pending without storing an unverified locator or lea
   assert.equal((await db.collection('wompi_intents').doc(created.reference).get()).data().verifiedTransactionId, undefined);
 });
 
+test('incident: declined attempt cannot block a verified approval on the same frozen checkout', async () => {
+  await saveWompiConfig({ tenantId, ...credentials(), feePolicies: { prod: { payer: 'customer', rateBps: 265, fixedFee: 700, vatBps: 1900 } } }, adminCtx);
+  const created = await create(customer, 1000);
+  assert.equal(created.feeQuote.totalAmount, 1893);
+  const declined = event(created.reference, { id: 'synthetic-first-declined', status: 'DECLINED', amount_in_cents: 189300 });
+  provider(declined); await handleWompiEvent(declined, 'prod');
+  const approved = event(created.reference, { id: 'synthetic-second-approved', amount_in_cents: 189300 });
+  provider(approved); await handleWompiEvent(approved, 'prod'); await handleWompiEvent(approved, 'prod');
+  assert.equal(await balance(), 11000);
+  const receipt = (await db.collection('recharges').doc(created.reference).get()).data();
+  assert.equal(receipt.status, 'approved'); assert.equal(receipt.transactionId, approved.data.transaction.id);
+  assert.equal(receipt.previousPaymentAttempts[0].transactionId, declined.data.transaction.id);
+  assert.equal(receipt.previousPaymentAttempts[0].providerStatus, 'DECLINED');
+  assert.equal((await db.collection('balanceTransactions').where('rechargeId', '==', created.reference).get()).size, 1);
+  const attempts = await db.collection('wompi_payment_consumptions').where('rechargeId', '==', created.reference).get();
+  assert.equal(attempts.size, 2);
+  assert.deepEqual(attempts.docs.map(d => d.data().status).sort(), ['APPROVED', 'DECLINED']);
+  provider(declined); await handleWompiEvent(declined, 'prod');
+  assert.equal((await db.collection('recharges').doc(created.reference).get()).data().status, 'approved');
+});
+
+test('incident: pure administrative settlement preserves legacy decline, records provenance, rolls back and replays without writes', async () => {
+  await config(); const created = await create(customer, 1000);
+  const declined = event(created.reference, { status: 'DECLINED', amount_in_cents: 100000 });
+  provider(declined); await handleWompiEvent(declined, 'prod');
+  const oldRef = db.collection('wompi_payment_consumptions').doc(hash(`prod:${declined.data.transaction.id}`));
+  await oldRef.update({ status: admin.firestore.FieldValue.delete() });
+  const oldEvidence = (await oldRef.get()).data();
+  const receiptRef = db.collection('recharges').doc(created.reference);
+  const intentRef = db.collection('wompi_intents').doc(created.reference);
+  const original = (await intentRef.get()).data();
+  const customerRef = db.collection('customers').doc(customer.auth.uid);
+  const payment = { transactionId: 'synthetic-admin-approved', reference: created.reference, environment: 'prod',
+    userId: customer.auth.uid, amountInCents: 100000, currency: 'COP', status: 'APPROVED',
+    verificationSource: 'administrative_provider_verification', verifiedAt: '2026-12-01T20:00:00.000Z' };
+  const options = { rechargeRef: receiptRef, action: 'approve', processedBy: 'administrative_provider_verification',
+    wompiBeneficiaryRef: customerRef, wompiPayment: payment };
+  // Failure after the credit has been queued must roll back ALL monetary writes.
+  const runTransaction = db.runTransaction;
+  db.runTransaction = callback => runTransaction(async tx => callback(new Proxy(tx, { get(target, key) {
+    if (key === 'set') return (ref, ...args) => {
+      if (ref.path === `balanceTransactions/${created.reference}`) throw Error('synthetic ledger write failure');
+      return target.set(ref, ...args);
+    };
+    const value = target[key]; return typeof value === 'function' ? value.bind(target) : value;
+  } })));
+  try { await assert.rejects(settleRechargeTransaction(options), /synthetic ledger write failure/); }
+  finally { db.runTransaction = runTransaction; }
+  assert.equal(await balance(), 10000);
+  assert.deepEqual((await intentRef.get()).data(), original);
+  assert.equal((await receiptRef.get()).get('status'), 'rejected');
+  assert.equal((await db.collection('balanceTransactions').doc(created.reference).get()).exists, false);
+  assert.equal((await db.collection('wompi_payment_consumptions').doc(hash(`prod:${payment.transactionId}`)).get()).exists, false);
+  const settled = await settleRechargeTransaction(options); assert.equal(settled.newStatus, 'approved');
+  const receipt = (await receiptRef.get()).data(), intent = (await intentRef.get()).data();
+  assert.equal(await balance(), 11000); assert.deepEqual((await oldRef.get()).data(), oldEvidence);
+  assert.equal(intent.previousPaymentAttempts[0].transactionId, declined.data.transaction.id);
+  assert.equal(intent.previousPaymentAttempts[0].status, 'rejected');
+  assert.deepEqual(intent.previousPaymentAttempts, receipt.previousPaymentAttempts);
+  assert.deepEqual(intent.reconciliation, { source: payment.verificationSource, method: 'provider_get',
+    previousTransactionId: declined.data.transaction.id, transactionId: payment.transactionId, verifiedAt: payment.verifiedAt });
+  assert.deepEqual(receipt.reconciliation, intent.reconciliation);
+  const replay = await settleRechargeTransaction(options); assert.equal(replay.duplicate, true);
+  assert.equal(await balance(), 11000); assert.deepEqual((await intentRef.get()).data(), intent);
+  assert.deepEqual((await receiptRef.get()).data(), receipt);
+  assert.equal((await db.collection('balanceTransactions').where('rechargeId', '==', created.reference).get()).size, 1);
+});
+
+test('incident: malformed consumption namespace fails closed even when its recharge id matches', async () => {
+  await config(); const created = await create(); const approved = event(created.reference); provider(approved);
+  const ref = db.collection('wompi_payment_consumptions').doc(hash(`prod:${approved.data.transaction.id}`));
+  for (const override of [{ tenantId: 'foreign' }, { environment: 'test' }, { transactionId: 'foreign' }]) {
+    await ref.set({ rechargeId: created.reference, tenantId, environment: 'prod', transactionId: approved.data.transaction.id, ...override });
+    await assert.rejects(handleWompiEvent(approved, 'prod'), { code: 'failed-precondition' });
+    await assertUntouched(created.reference);
+  }
+});
+
+for (const mode of ['once', 'unrelated', 'no-emulator', 'exhausted']) {
+  test(`incident: settlement emulator invalidation control ${mode}`, async () => {
+    await config(); const created = await create(customer, 1000);
+    const ref = db.collection('recharges').doc(created.reference);
+    const transactionId = `synthetic-invalidation-${mode}-${randomUUID()}`;
+    const options = { rechargeRef: ref, action: 'approve', processedBy: 'wompi',
+      wompiBeneficiaryRef: db.collection('customers').doc(customer.auth.uid),
+      wompiPayment: { transactionId, reference: created.reference, environment: 'prod',
+        userId: customer.auth.uid, amountInCents: 100000, currency: 'COP', status: 'APPROVED' } };
+    const original = db.runTransaction, host = process.env.FIRESTORE_EMULATOR_HOST;
+    const error = Object.assign(new Error('Synthetic transaction invalidation'), {
+      code: 3, details: mode === 'unrelated' ? 'Invalid field' : 'Transaction is invalid or closed.',
+    });
+    let attempts = 0;
+    db.runTransaction = callback => original.call(db, async tx => {
+      attempts++;
+      // Exhaustion checks SDK's five attempts without randomized backoff delays.
+      if (mode === 'exhausted') { tx._backoff.initialDelayMs = 0; tx._backoff.currentBaseMs = 0; }
+      const get = tx.get;
+      tx.get = async function (target, ...args) {
+        if (target.path === ref.path && (mode !== 'once' || attempts === 1)) {
+          if (mode === 'no-emulator') delete process.env.FIRESTORE_EMULATOR_HOST;
+          throw error;
+        }
+        return get.call(this, target, ...args);
+      };
+      return callback(tx);
+    });
+    try {
+      if (mode === 'once') assert.equal((await settleRechargeTransaction(options)).newStatus, 'approved');
+      else if (mode === 'exhausted') await assert.rejects(settleRechargeTransaction(options), e => e.code === 10 && e.cause === error);
+      else await assert.rejects(settleRechargeTransaction(options), e => e === error);
+    } finally { db.runTransaction = original; process.env.FIRESTORE_EMULATOR_HOST = host; }
+    assert.equal(attempts, mode === 'once' ? 2 : mode === 'exhausted' ? 5 : 1);
+    assert.equal(await balance(), mode === 'once' ? 11000 : 10000);
+    assert.equal((await ref.get()).get('status'), mode === 'once' ? 'approved' : 'pending');
+    assert.equal((await db.collection('balanceTransactions').doc(created.reference).get()).exists, mode === 'once');
+    assert.equal((await db.collection('wompi_payment_consumptions').doc(hash(`prod:${transactionId}`)).get()).exists, mode === 'once');
+    assert.equal((await db.collection('recharge_locks').doc(customer.auth.uid).get()).exists, mode !== 'once');
+  });
+}
+
+test('incident: rejected return checks the exact new locator instead of pinned declined transaction', async () => {
+  await config(); const created = await create();
+  const declined = event(created.reference, { status: 'DECLINED' }); provider(declined); await handleWompiEvent(declined, 'prod');
+  await db.collection('wompi_intents').doc(created.reference).update({ verifiedTransactionId: declined.data.transaction.id });
+  const approved = event(created.reference); provider(approved, { merchant: { public_key: credentials().publicKey } });
+  const result = await reconcileWompiPayment({ rechargeId: created.reference, transactionId: approved.data.transaction.id }, customer);
+  assert.equal(result.providerChecked, true); assert.equal(result.status, 'approved');
+  assert.equal(calls.at(-1).url.endsWith(approved.data.transaction.id), true);
+  assert.equal(await balance(), 60000);
+});
+
+test('incident: additional approved transaction is recorded for review without a second credit or false delivery', async () => {
+  await config(); const created = await create();
+  const first = event(created.reference); provider(first); await handleWompiEvent(first, 'prod');
+  const second = event(created.reference); provider(second); await handleWompiEvent(second, 'prod'); await handleWompiEvent(second, 'prod');
+  assert.equal(await balance(), 60000);
+  const receipt = (await db.collection('recharges').doc(created.reference).get()).data();
+  assert.equal(receipt.status, 'approved'); assert.equal(receipt.transactionId, first.data.transaction.id);
+  assert.equal(receipt.reconciliationRequired, true);
+  assert.equal((await db.collection('wompi_payment_consumptions').where('rechargeId', '==', created.reference).get()).size, 2);
+  assert.equal((await db.collection('balanceTransactions').where('rechargeId', '==', created.reference).get()).size, 1);
+});
+
+test('incident: late approval preserves a newer pending recharge lock and frozen version', async () => {
+  await config(); const first = await create();
+  const declined = event(first.reference, { status: 'DECLINED' }); provider(declined); await handleWompiEvent(declined, 'prod');
+  const second = await create(); assert.notEqual(first.reference, second.reference);
+  await saveWompiConfig({ tenantId, ...credentials('test'), enabled: false }, adminCtx);
+  const late = event(first.reference); provider(late); await handleWompiEvent(late, 'prod');
+  assert.equal((await db.collection('recharge_locks').doc(customer.auth.uid).get()).data().rechargeId, second.reference);
+  assert.equal(await balance(), 60000);
+  await assert.rejects(createWompiCheckout({ rechargeId: first.reference }, customer));
+});
+
+test('incident: terminal decline with unknown provider response cannot certify a different returned attempt', async () => {
+  await config(); const created = await create();
+  const declined = event(created.reference, { status: 'DECLINED' }); provider(declined); await handleWompiEvent(declined, 'prod');
+  fixture.setWompiGet(async () => { throw Error('synthetic timeout'); });
+  await assert.rejects(reconcileWompiPayment({ rechargeId: created.reference, transactionId: 'second-unknown' }, customer), { code: 'unavailable' });
+  assert.equal(await balance(), 10000);
+  assert.equal((await db.collection('recharges').doc(created.reference).get()).data().status, 'rejected');
+});
+
+test('incident: sandbox late approval and stale decline remain non-monetary', async () => {
+  await config('test'); const created = await create();
+  const declined = event(created.reference, { status: 'DECLINED' }, 'test'); provider(declined); await handleWompiEvent(declined, 'test');
+  const approved = event(created.reference, {}, 'test'); provider(approved); await handleWompiEvent(approved, 'test');
+  provider(declined); await handleWompiEvent(declined, 'test');
+  assert.equal((await db.collection('recharges').doc(created.reference).get()).data().status, 'sandbox_approved');
+  assert.equal(await balance(), 10000);
+  assert.equal((await db.collection('balanceTransactions').doc(created.reference).get()).exists, false);
+});
+
+test('incident: concurrent distinct approvals after a decline credit once and expose the extra paid attempt', async () => {
+  await config(); const created = await create();
+  const declined = event(created.reference, { status: 'DECLINED' }); provider(declined); await handleWompiEvent(declined, 'prod');
+  const approvals = [event(created.reference), event(created.reference)];
+  fixture.setWompiGet(async url => ({ data: { data: approvals.find(e => url.endsWith(e.data.transaction.id)).data.transaction } }));
+  const results = await Promise.allSettled(approvals.map(e => handleWompiEvent(e, 'prod')));
+  for (const r of results) assert.equal(r.status, 'fulfilled', r.reason?.stack);
+  assert.equal(await balance(), 60000);
+  assert.equal((await db.collection('balanceTransactions').where('rechargeId', '==', created.reference).get()).size, 1);
+  assert.equal((await db.collection('recharges').doc(created.reference).get()).data().reconciliationRequired, true);
+  const attempts = (await db.collection('wompi_payment_consumptions').where('rechargeId', '==', created.reference).get()).docs.map(d => d.data());
+  assert.equal(attempts.filter(a => a.status === 'APPROVED').length, 2);
+  assert.equal(attempts.filter(a => a.credited).length, 1);
+  assert.equal((await getRechargeHistory({}, customer)).recharges.find(r => r.id === created.reference).reconciliationRequired, true);
+});
+
+test('incident: legacy failed receipt for the same transaction can recover after provider-verified approval', async () => {
+  await config(); const created = await create();
+  const failed = event(created.reference, { status: 'ERROR' }); provider(failed); await handleWompiEvent(failed, 'prod');
+  await db.collection('wompi_payment_consumptions').doc(hash(`prod:${failed.data.transaction.id}`)).update({ status: admin.firestore.FieldValue.delete() });
+  const approved = event(created.reference, { id: failed.data.transaction.id }); provider(approved);
+  await handleWompiEvent(approved, 'prod'); await handleWompiEvent(approved, 'prod');
+  assert.equal(await balance(), 60000);
+  assert.equal((await db.collection('wompi_payment_consumptions').where('rechargeId', '==', created.reference).get()).size, 1);
+});
+
+test('incident: expired or failed local status does not discard attributable verified funds', async () => {
+  await config();
+  for (const status of ['expired', 'failed']) {
+    const created = await create();
+    await db.collection('wompi_intents').doc(created.reference).update({ status });
+    await db.collection('recharges').doc(created.reference).update({ status });
+    const approved = event(created.reference); provider(approved); await handleWompiEvent(approved, 'prod');
+    assert.equal((await db.collection('recharges').doc(created.reference).get()).data().status, 'approved');
+  }
+  assert.equal(await balance(), 110000);
+});
+
+test('incident: rejected recovery still enforces owner, tenant, total, merchant and frozen environment', async () => {
+  await config(); const created = await create();
+  const declined = event(created.reference, { status: 'DECLINED' }); provider(declined); await handleWompiEvent(declined, 'prod');
+  const approved = event(created.reference), other = await user('client');
+  await db.collection('customers').doc(other.auth.uid).set({ tenantId, balance: 0 });
+  const request = { rechargeId: created.reference, transactionId: approved.data.transaction.id };
+  const count = calls.length;
+  await assert.rejects(reconcileWompiPayment(request, other));
+  await assert.rejects(reconcileWompiPayment({ ...request, tenantId: 'other' }, customer));
+  assert.equal(calls.length, count);
+  for (const overrides of [{ reference: 'other' }, { amount_in_cents: 1 }, { currency: 'USD' }, { merchant: { public_key: credentials('test').publicKey } }]) {
+    await db.collection('wompi_intents').doc(created.reference).update({ reconcileAfterMs: 0 });
+    provider(approved, { merchant: { public_key: credentials().publicKey }, ...overrides });
+    await assert.rejects(reconcileWompiPayment(request, customer));
+    assert.equal((await db.collection('recharges').doc(created.reference).get()).data().status, 'rejected');
+  }
+  assert.equal(await balance(), 10000);
+});
+
 test('absent config defaults to QR and cannot create Wompi; legacy QR still works', async () => {
   assert.deepEqual(await getWompiAvailability({ tenantId }, customer), { enabled: false });
   await assert.rejects(create());
@@ -150,7 +380,7 @@ test('tenant A config does not enable tenant B and forged payload tenant cannot 
   await config(); const other = await user('client', 'other');
   await db.collection('customers').doc(other.auth.uid).set({ tenantId: 'other', balance: 0 });
   assert.deepEqual(await getWompiAvailability({}, other), { enabled: false });
-  assert.deepEqual(await getWompiAvailability({ tenantId: 'other' }, customer), { enabled: false });
+  await assert.rejects(getWompiAvailability({ tenantId: 'other' }, customer), { code: 'permission-denied' });
   await assert.rejects(createWompiCheckout({ tenantId: 'other', amount: 50000, idempotencyKey: randomUUID() }, customer), { code: 'permission-denied' });
 });
 test('config is admin scoped, never returns private keys, and supports explicit superadmin tenant', async () => {
@@ -199,13 +429,38 @@ test('server membership is required; mutable customer tenant and client-supplied
   await assert.rejects(create());
   await db.collection('customers').doc(customer.auth.uid).update({ tenantId });
   const missing = await user('client', null);
-  await db.collection('customers').doc(missing.auth.uid).set({ tenantId, balance: 0 });
-  assert.deepEqual(await getWompiAvailability({}, missing), { enabled: false });
+  const profile = { tenantId, balance: 1200 };
+  await db.collection('customers').doc(missing.auth.uid).set(profile);
+  const { bootstrapCustomer } = require('../../functions/services/customerMembership');
+  const { toErrorBody } = require('../../api/src/errors');
+  const pending = { code: 'failed-precondition', details: { code: 'MEMBRESIA_PENDIENTE' } };
+  // Historical mirror matches the selected store, but is NOT enrollment proof.
+  await assert.rejects(bootstrapCustomer({ tenantId }, missing), pending);
+  assert.equal((await getRechargeHistory({}, missing)).success, true);
+  await assert.rejects(getWompiAvailability({ tenantId }, missing), error => {
+    assert.deepEqual(toErrorBody(error), {
+      httpStatus: 409,
+      body: { error: { ...pending, status: 'FAILED_PRECONDITION', message: 'La membresía de tu cuenta requiere revisión. Contactá con soporte.' } },
+    });
+    return true;
+  });
+  assert.equal((await db.collection('users').doc(missing.auth.uid).get()).exists, false);
+  assert.deepEqual((await db.collection('customers').doc(missing.auth.uid).get()).data(), profile);
+  assert.equal(calls.length, 0);
 });
 
 test('server-enrolled customer without role claims can quote, create and resume Wompi checkout', async () => {
   await config();
   await auth.setCustomUserClaims(customer.auth.uid, {});
+  const noClaims = { auth: { uid: customer.auth.uid, token: { email_verified: true } } };
+  assert.deepEqual(await getWompiAvailability({ tenantId }, noClaims), { enabled: true, environment: 'prod' });
+  await assert.rejects(getWompiAvailability({ tenantId: 'other' }, noClaims), { code: 'permission-denied' });
+  await assert.rejects(getWompiAvailability({ tenantId }, { auth: null }), { code: 'unauthenticated' });
+  // Availability is discovery, not payment authorization: unverified clients
+  // can see the option, but cannot proceed to a quote/checkout.
+  const unverified = { auth: { uid: customer.auth.uid, token: {} } };
+  assert.equal((await getWompiAvailability({ tenantId }, unverified)).enabled, true);
+  await assert.rejects(getWompiQuote({ amount: 10000 }, unverified), { code: 'failed-precondition' });
   const result = await create();
   assert.equal((await db.collection('wompi_intents').doc(result.reference).get()).data().tenantId, tenantId);
   assert.equal((await createWompiCheckout({ rechargeId: result.reference }, customer)).checkoutUrl, result.checkoutUrl);
@@ -244,10 +499,12 @@ test('idempotent concurrent checkout creation creates one intent and owner can r
   const outcomes = await Promise.allSettled([create(customer, 50000, key), create(customer, 50000, key)]);
   for (const outcome of outcomes) assert.equal(outcome.status, 'fulfilled', outcome.reason?.stack);
   const results = outcomes.map(outcome => outcome.value);
+  assert.equal(results.filter(r => !r.resumeOnly).length, 1, 'Only the first committed request may hand off to the provider');
   assert.equal(results[0].reference, results[1].reference);
   assert.equal((await db.collection('wompi_intents').where('userId', '==', customer.auth.uid).get()).size, 1);
   await assert.rejects(create(customer, 60000, key));
   const resumed = await createWompiCheckout({ rechargeId: results[0].reference }, customer);
+  assert.equal(resumed.resumeOnly, true);
   assert.equal(resumed.checkoutUrl, results[0].checkoutUrl);
   assert.deepEqual(resumed.widgetConfig, results[0].widgetConfig);
 });

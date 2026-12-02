@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { detectTenantFromUrl, getTenantById } from '../services/tenant';
 import { TENANT_DEFAULTS, type Tenant } from '../types';
 import { useAuthStore } from './authStore';
+import { allowsSessionTenant } from '../utils/storePaths';
 
 interface TenantState {
   tenant: Tenant | null;
@@ -44,7 +45,7 @@ export const useTenantStore = create<TenantState>((set, get) => ({
 
         // 2. Intentar desde sesión (admin/reseller logueado)
         const state = useAuthStore.getState();
-        if (state.user && state.userTenantId && (state.role === 'admin' || state.role === 'superadmin' || state.role === 'reseller')) {
+        if (allowsSessionTenant(window.location.pathname) && state.user && state.userTenantId && (state.role === 'admin' || state.role === 'superadmin' || state.role === 'reseller')) {
           get().loadTenant(state.userTenantId);
           return true;
         }
@@ -55,6 +56,10 @@ export const useTenantStore = create<TenantState>((set, get) => ({
       // Intentar cargar ahora
       if (tryLoad()) return;
 
+      if (useAuthStore.getState().initialized) {
+        set({ tenant: null, error: null, loading: false });
+        return;
+      }
       // Si falló, esperar a que auth se inicialice y reintentar
       const unsub = useAuthStore.subscribe((s) => {
         if (s.initialized) {
@@ -77,7 +82,7 @@ export const useTenantStore = create<TenantState>((set, get) => ({
     // Precedencia: la URL (?v= / ?tenant= / subdominio) es la fuente de verdad.
     // Si hay tenant en URL, NO se toca el tenant cargado — antes este else
     // limpiaba el tenant y un admin/reseller con ?v= ajeno caía en Landing.
-    if (tenantId && !detectTenantFromUrl()) {
+    if (tenantId && allowsSessionTenant(window.location.pathname) && !detectTenantFromUrl()) {
       await get().loadTenant(tenantId);
     }
   },
@@ -98,7 +103,7 @@ export const useTenantStore = create<TenantState>((set, get) => ({
 
     pendingTenantId = tenantId;
     const seq = ++tenantLoadSeq;
-    set({ loading: true, error: null });
+    set({ tenant: null, loading: true, error: null });
 
     try {
       const tenantData = await getTenantById(tenantId);
@@ -108,7 +113,7 @@ export const useTenantStore = create<TenantState>((set, get) => ({
       if (tenantData) {
         set({ tenant: { ...TENANT_DEFAULTS, ...tenantData }, loading: false });
       } else {
-        set({ error: 'Tenant no encontrado', loading: false });
+        set({ tenant: null, error: 'Tenant no encontrado', loading: false });
       }
     } catch {
       if (seq !== tenantLoadSeq) return;

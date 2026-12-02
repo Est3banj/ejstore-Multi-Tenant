@@ -1,5 +1,169 @@
 # Cierre de entrega local — 2026-11-30
 
+## Cierre conjunto vigente — 2026-12-02, fuente LOCAL sobre220a854
+
+**GO técnico para solicitar autorización de commit selectivo de60 archivos completos:
+49 modify/11 add/0 delete.** Autoridad única próxima:
+`delivery-selection-review.json:integrationClosure.exactDelta.paths`. Incluye rutas30,
+Wompi21 y copy publicado20, deduplicados; NO usar `proposedCommit` histórico contra
+b463d89 como selección próxima. El índice sigue vacío y HEAD220a854 intacto.
+
+Revisados los hunks completos contra HEAD de runtime/backend, callers, tests y copy;
+se retienen merchant/GET/firma, ownership/membresía, montos y versión congelados,
+saldo+ledger+consumo atómicos y recuperación sin segundo checkout. Los cambios de
+copy publicados quedan seleccionados explícitamente: no se pierden en un snapshot
+futuro. Parser, redirects, login, enlaces y canonical comparten helpers sin nueva
+infraestructura. Canonical de `/` con fallback de subdominio corregido: no anuncia
+landing apex antes del replace; tres regresiones loading/missing/resolved.
+
+**Gate integral final exit0**, Node22.23.5/Java24, dependencias existentes:
+`npm exec --offline --package=node@22 -- npm run validate:vercel`.
+Lint global/seleccionado40 cero errores/warnings, inventario2093 y negativos,
+boundary51, tipos raíz/backend, API75, backend20/588, P096, reglas20/31/14,
+contratos240 (197+43), handlers29/runtime23/events5, histórico14+32,
+frontend58/581 y YAML PASS. Primer intento falló239/240 contratos: el router de
+fixture de Product aún esperaba compra-exitosa legacy. Corregidas sólo rutas de
+fixture, sin reducir asserts de credencial/saldo/token ni conteos financieros.
+Log fallido SHA256 `91e9aab81ad171823f51d556a976b6fb4ee68c32d446c23bbae06bc0b2d183da`.
+Log final SHA256 `765ab1cb8856440ec23ecad05f02fab307398c3cdd39263c3a7c75084db7bd84`.
+
+Snapshot temporal HEAD+exact60, sin material operativo/marketing:381 módulos fuente
+idénticos; lint global/tipos/inventario/boundary/frontend58/581 PASS. No instalación
+limpia: node_modules existentes enlazados sólo en scratch. El backend/API idéntico
+está cubierto por el gate integral; no se atribuye otra corrida backend al snapshot.
+Auditoría AST de imports literales:184 archivos/661 referencias locales,0 faltantes,
+0 dependencias cambiadas fuera de60,0 dependencias de marketing. Agregado de pares
+ordenados path/SHA256: `822f3af7ffc5c45684345bffa2feb5cce127d9811be107afc04e65844e168474`.
+No cubre expresiones dinámicas no literales. Negativo adicional EN SNAPSHOT: fuente
+desconocida `src/__unreviewed_integration_negative.ts` bloqueada en check y regeneración;
+fixture retirada sólo del scratch. Checker/ancla/criterios permanecen intactos.
+
+### Material independiente preservado y excluido
+
+1.498 rutas exactas registradas con hash/grupo en `integrationClosure.independentMaterial`:
+composiciones/assets/config HyperFrames; harness Vite loopback de captura; renders,
+capturas/caches/evidencia; editorial/tooling Python. Root package/scripts, Vite,
+workflows y consumidores SPA no los requieren. Capture importa la SPA en una sola
+dirección, con fixtures; no es entry de producción ni prueba funcional de la app.
+No se ejecutaron servidores/captura/render/publish ni se mostraron imágenes/reportes.
+Capturas y binarios sólo se inspeccionaron por nombre/hash; no se certifica su contenido.
+
+Única corrección local de ese material: quitar `import React from 'react'` sin uso en
+`brag-output-v2/capture/main.jsx`; runtime JSX automático configurado por plugin React.
+Se conserva el resto byte-exacto y el archivo entero sigue EXCLUIDO del commit60.
+No se agregó ignore de ESLint ni se ocultó fuente de aplicación. Disposiciones por
+grupo sólo clasifican las rutas enumeradas; nuevas rutas siguen exigiendo revisión.
+Inventario2093 incluye evidencia de exclusiones, no2093 fuentes aprobadas para commit.
+
+### Publicación y próximo paso
+
+El usuario informa que el hotfix API Wompi ya fue publicado, aún sin commit; copy20
+tiene custodia histórica de publicación. No se consultó producción para recertificar
+ese estado: las afirmaciones antiguas de API sin parche quedan como historia previa.
+**Las rutas nuevas `/tienda/{id}` y SEO de esta unidad NO están publicadas por este
+trabajo.** No hay URL productiva nueva verificada ni garantía de indexación.
+
+Release de la integración nueva: **NO-GO**, sin build/artefactos/procedencia ni E2E
+de dominio/preflight nuevo. Próximo paso finito: autorización explícita de stage+commit
+SOLAMENTE exact60. Build y deploy requieren autorizaciones propias posteriores.
+No hubo stage/commit/push/build/deploy, hooks, pagos/OTP/avisos reales ni cambios cloud.
+
+Continuidad sin Engram disponible: objetivo cerrar unión y disposición marketing;
+logrado gate integral/snapshot verde, exclusión explícita y correcciones metadata/fixture.
+Auditoría hash-only de2100 archivos (tomada después de metadata y limpieza React):
+2040 fuera de selección intactos desde ese snapshot; React original retenido por hash
+reconstruido con su única línea retirada. Cache, events, locks/config y demás excluidos
+sin cambios. Auditoría final externa en scratch registra hashes completos de60 y
+patches HEAD; review omite selfhash e inventario para evitar ciclo. Después del gate
+sólo docs/hashes/inventario se cierran y se repiten checks de integridad/diff.
+
+## Wompi incidente — selección vigente sobre220a854, 2026-12-01
+
+La selección vigente es `delivery-selection-review.json:wompiIncidentFollowup.exactDelta`,
+no las listas históricas siguientes ni `delivery-selection.json:proposedCommit` relativo
+a b463d89. Base exacta `220a854c012c7f902959ec6393c4f8a8a4663320`.
+Son **21 rutas completas:18 modify +3 add,0 delete**: diez source/tests del incidente,
+cuatro dependencias/regresiones SPA, contrato reseller y runner de validación, y cinco
+documentos/inventario. No hay stage.
+
+Revisión financiera: firma+GET privado oficial para eventos; merchant requerido para
+locator de navegador; versión original, referencia, COP y total congelados. Crédito
+único de base y ledger determinista atómicos con consumo global environment:ID.
+Rechazo anterior no veta aprobación atribuible; una aprobación no se degrada y otro
+ID aprobado queda consumido sin crédito extra, con revisión requerida. La procedencia
+administrativa es provider_get, no webhook inventado. Cálculo de comisiones intacto.
+Auth/membresía y ownership conservados, incluidos cliente sin claims y tenant contrario.
+
+Dependencias revisadas explícitamente: RechargeConditions agrega prop sandbox usado por
+WompiPaymentOption; RechargeModal recibe detalle seguro de disponibilidad. Se incluyen
+sus hunks completos de soporte y las regresiones ProductionRechargeSupport y
+WompiAvailabilityHttp. Los otros cambios de copy del overlay público quedan preservados
+fuera de la selección. La SPA publicada contiene20 inputs de overlay sobre220a854;
+los hashes originales y comparación con bytes locales están en review.json. La API
+publicada sobre220a854 sigue sin este arreglo. No se consultó producción nuevamente.
+
+El primer gate detectó contrato reseller obsolete (esperaba reabrir checkout) y
+contador221 frente a240 casos reales: contrato corregido, preservando token/payload,
+con afirmación de consulta sin script Widget ni segundo create. Guard exacto240 conserva
+43 contratos y197 focalizadas, cero skips/todo. Prueba dirigida240/240 PASS.
+Otra corrida detectó gRPC3 exacto en webhook concurrente, con saldo/ledger únicos
+preservados. Cuatro regresiones inyectadas: RED94/96, fallan recuperación/agotamiento;
+unrelated y sin-emulador propagan. Se reutiliza wrapper transaccional existente de
+recargas para liquidación: normaliza sólo code3/details exacto con host de emulador a
+ABORTED10 dentro del callback, retry SDK máximo5, sin repetir handler/notificaciones.
+El guard P0 pasa a96 casos. No se aumenta timeout ni se permite fallo de concurrencia.
+**Gate integral final PASS, exit0**, Node22.23.5/Java24:
+`npm exec --offline --package=node@22 -- npm run validate:vercel`.
+Backend20/588, API5/75, P0/Wompi96, contratos240 (197+43), frontend57/541,
+reglas20/31/14, handlers29/runtime23/events5, histórico14+32, lint global0/0,
+tipos raíz/backend, frontera51, inventario589 y negativos/YAML PASS. P0 incluye las
+cuatro regresiones nuevas; no hay necesidad de ejecutar un selector omitido.
+Dirigido P0 final96/96 y stress settlement20/20, cero fail/skip/cancelled/todo.
+El reporte conserva RED original y92/130 previos; no se los presenta como pasada nueva.
+RED original reejecutado con source HEAD220a854 y caso sintético base1000/total1893:
+segundo ID approved falla con «La recarga ya fue procesada»; helper y prueba intactos.
+
+Candidato temporal **HEAD+selección21**, sin los otros12 inputs de copy del overlay:
+typecheck PASS, frontend55/534 y contratos240/240 PASS, con frontend source idéntico al
+final. Después sólo cambió backend/P0 por el fix descrito arriba, cubierto por integral.
+Dependencias existentes reutilizadas por symlink sólo en scratch; no instalación/build
+ni índice temporal/real. Esto verifica independencia funcional del candidato, no un
+artefacto publicado ni autoriza perder los12 cambios de copy ya desplegados en un build
+futuro: su retención/versionado requiere selección explícita separada, preservada aquí.
+
+Log final `wompi-followup-gate-complete.log` SHA256
+`c3b6389609010fede1f498403e67d29d655324807c490fa19a0bb96172a2997a`.
+Stress/P0 `wompi-followup-settlement-final.log` SHA256
+`6cd58e762f31f1770cbec69278f2c6fa32be62376fcb9db216a8ef560409b484`.
+Intermedios conservados: contrato239/240; webhook gRPC3; fixture de consumo estático
+colisionaba con otro modo (corregida a ID sintético único); otra corrida backend587/588
+por gRPC3 en customerMembership concurrent enrollment. Este último está fuera del delta
+y NO se declara corregido: final588/588 sin cambiarlo no certifica no-flaky universal.
+No se bajan criterios ni se esconden los intentos fallidos para dar GO de source.
+La revisión permite extender el inventario explícitamente, sin modificar checker,
+ancla966d00d/base b463d89, negativos ni expected frozen. Hashes completos y patches
+contra HEAD en auditoría externa `wompi-followup-final-audit.json` en scratch aprobado;
+review omite selfhash/ciclo, inventario hashea review y no se hashea a sí mismo.
+Tras el gate sólo se cierran docs/hashes y se repite check de inventario/diff, sin
+atribuir nueva corrida de suites a esos cambios exclusivamente documentales.
+
+**GO técnico para solicitar commit local selectivo21; release NO-GO.** Autorización
+no concedida por el dictamen; exactDelta y hashes son la única lista próxima vigente.
+
+Release NO-GO hasta secuencia finita: fuente GO → commit selectivo autorizado →
+build API+SPA del mismo commit autorizado → publicación del par autorizada → prueba
+controlada autorizada. No exige modernización ajena para cerrar este delta. Recuperación
+ambigua sin locator puede requerir soporte; retry tras rechazo definitivo es acción
+explícita con nueva cotización/referencia. No se revoca un checkout externo ya abierto.
+La página rota del proveedor no se atribuye al CSS propio. Sin lecturas productivas,
+pagos, fondos, Auth/config, instalaciones, builds ni publicación en esta integración.
+
+Continuidad sin Task/Engram invocables: skill sdd-apply inline; objetivo integrar11 rutas,
+revisar dependencias y gate. Alcance ajustado a21 por cuatro dependencias/tests, dos
+contrato/runner y cuatro docs de cierre. Preservación de596 hashes iniciales: durante
+integración cambian cinco docs, contrato/runner y recharges/P0 test/runner por corrección
+reproducida. Todo otro byte previo se compara. Saldo conciliado2200: no se vuelve a operar.
+
 ## Cierre conjunto sobre20da1f0 — revisión vigente
 
 Supersede la selección12 y el residual single del bloque siguiente. Integra importer,

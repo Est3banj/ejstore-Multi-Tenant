@@ -34,7 +34,7 @@ describe('Tenants — formulario Nueva Tienda', () => {
     fireEvent.change(screen.getByLabelText(/^Subdomain/), { target: { value: 'mi-tienda' } });
 
     expect(
-      screen.getByText('La tienda quedará disponible en https://ejstreaming.shop/?v=mi-tienda')
+      screen.getByText('La tienda quedará disponible en https://ejstreaming.shop/tienda/mi-tienda')
     ).toBeInTheDocument();
   });
 
@@ -107,7 +107,7 @@ describe('Tenants — formulario Nueva Tienda', () => {
     );
     expect((payload as { primaryColor: string }).primaryColor).toMatch(/^#[0-9a-fA-F]{6}$/);
 
-    expect(await screen.findByText(/Tienda creada\. URL: https:\/\/ejstreaming\.shop\/\?v=mi-tienda/)).toBeInTheDocument();
+    expect(await screen.findByText(/Tienda creada\. URL: https:\/\/ejstreaming\.shop\/tienda\/mi-tienda/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Nueva Tienda' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Mi Tienda' })).toBeInTheDocument();
     expect(screen.getByText('/mi-tienda')).toBeInTheDocument();

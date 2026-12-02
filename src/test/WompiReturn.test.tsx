@@ -42,7 +42,7 @@ beforeEach(() => {
   sdk.emit(auth, user);
   useAuthStore.setState({ user: user as unknown as User, role: 'client', loading: false, initialized: true, customer: { balance: 0 } as CustomerUser });
   useTenantStore.setState({ tenant: { id: 't1', name: 'Synthetic tenant' }, loading: false });
-  window.history.replaceState({}, '', `/historial-recargas?v=t1&wompi_ref=${reference}&id=UNTRUSTED&status=APPROVED`);
+  window.history.replaceState({}, '', `/tienda/t1/historial-recargas?wompi_ref=${reference}&id=UNTRUSTED&status=APPROVED`);
   vi.stubGlobal('fetch', vi.fn(async (url, options) => {
     const name = String(url).split('/').at(-1)!;
     calls.push({ name, options });
@@ -55,6 +55,24 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe('safe checkout return', () => {
+  it.each([
+    ['MEMBRESIA_PENDIENTE', 'Wompi no está disponible para tu cuenta hasta que se revise tu membresía. Contactá con soporte antes de transferir dinero.'],
+    [undefined, 'No se pudo consultar Wompi. Podés seguir usando QR o transferencia. Cerrá y volvé a abrir la recarga para reintentar.'],
+  ])('handles a real HTTP 409 availability envelope without inventing its cause (%s)', async (code, message) => {
+    vi.mocked(fetch).mockImplementation(async (url, options) => {
+      calls.push({ name: String(url).split('/').at(-1)!, options });
+      return new Response(JSON.stringify({ error: { code: 'failed-precondition', message: 'SYNTHETIC_PRIVATE_DETAIL',
+        ...(code ? { details: { code } } : {}) } }), { status: 409 });
+    });
+    render(<WompiPaymentOption amount="20000" tenantId="t1" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByText(/SYNTHETIC_PRIVATE_DETAIL/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ver total' })).toBeNull();
+    expect(calls.map(call => call.name)).toEqual(['getWompiAvailability']);
+    expect(JSON.parse(calls[0].options.body)).toEqual({ data: { tenantId: 't1' } });
+    expect(Object.keys(calls[0].options.headers).sort()).toEqual(['Authorization', 'Content-Type']);
+    expect(sdk.writes).toHaveLength(0);
+  });
   it('late save for tenant A cannot clear tenant B keys or show a false success', async () => {
     sdk.emit(auth, { ...session('admin'), getIdTokenResult: vi.fn(async () => ({ token: 'synthetic-admin', claims: { role: 'superadmin' } })) });
     let finish!: (value: Response) => void;
@@ -124,7 +142,7 @@ describe('safe checkout return', () => {
     expect(screen.queryByText(/Al continuar aceptás el total mostrado/)).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
     expect(sdk.writes).toHaveLength(0);
-    expect(window.location.pathname).toBe('/historial-recargas');
+    expect(window.location.pathname).toBe('/tienda/t1/historial-recargas');
     expect(useAuthStore.getState().customer?.balance).toBe(0);
   });
   it.each([
@@ -145,14 +163,14 @@ describe('safe checkout return', () => {
         : String(url).endsWith('getRechargeHistory') ? { recharges: [{ ...rows[0], status: 'pending' }] } : { checkoutUrl: checkout } })));
     render(<WompiPaymentOption amount="999999" tenantId="t1" rechargeId={reference} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Retomar pago Wompi' }));
-    await screen.findByRole('button', { name: 'Continuar a Wompi por $20.000 COP' });
+    await screen.findByRole('button', { name: 'Consultar estado del pago' });
     expect(screen.getByText('Saldo de recarga:').closest('p')).toHaveTextContent('$20.000 COP');
     expect(screen.getByText('Cargo de procesamiento:').closest('p')).toHaveTextContent('$0 COP');
     expect(screen.queryByText(/999.999/)).toBeNull();
   });
   it('encodes the fixed same-origin tenant route once without changing signed fields', () => {
-    const url = new URL(checkoutWithReturn(checkout, 'https://shop.example.invalid', 'tenant & two'));
-    expect(url.searchParams.get('redirect-url')).toBe(`https://shop.example.invalid/historial-recargas?v=tenant+%26+two&wompi_ref=${reference}`);
+    const url = new URL(checkoutWithReturn(checkout, 'https://shop.example.invalid', 't1'));
+    expect(url.searchParams.get('redirect-url')).toBe(`https://shop.example.invalid/tienda/t1/historial-recargas?wompi_ref=${reference}`);
     for (const [key, value] of new URL(checkout).searchParams) expect(url.searchParams.get(key)).toBe(value);
     expect(url.searchParams.getAll('redirect-url')).toHaveLength(1);
   });
@@ -175,9 +193,9 @@ describe('safe checkout return', () => {
   });
   it('overwrites an existing arbitrary redirect rather than accepting it', () => {
     const url = new URL(checkoutWithReturn(`${checkout}&redirect-url=https://evil.invalid`, 'https://shop.example.invalid', 't1'));
-    expect(url.searchParams.get('redirect-url')).toContain('https://shop.example.invalid/historial-recargas?');
+    expect(url.searchParams.get('redirect-url')).toContain('https://shop.example.invalid/tienda/t1/historial-recargas?');
   });
-  it('actual component opens official sandbox widget without a blocked localhost return', async () => {
+  it('resuming an existing checkout consults status without reopening a potentially submitted payment', async () => {
     vi.stubEnv('DEV', true);
     vi.mocked(fetch).mockImplementation(async (url, options) => {
       calls.push({ name: String(url).split('/').at(-1)!, options });
@@ -186,11 +204,12 @@ describe('safe checkout return', () => {
     });
     render(<WompiPaymentOption amount="20000" tenantId="t1" rechargeId={reference} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Retomar pago Wompi' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Continuar a Wompi por/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Consultar estado del pago' }));
     await act(async () => {});
-    expect(widgetConstructor).toHaveBeenCalledWith({ publicKey: 'pub_test_synthetic', reference, currency: 'COP', amountInCents: 2000000, signature: { integrity: 'a'.repeat(64) } });
-    expect(screen.queryByRole('link', { name: /checkout externo/ })).toBeNull();
-    expect(calls.map(c => c.name)).toEqual(['getWompiAvailability', 'getRechargeHistory', 'createWompiCheckout', 'reconcileWompiPayment', 'getRechargeHistory', 'reconcileWompiPayment', 'getRechargeHistory']);
+    expect(widgetConstructor).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: /página de pago/ })).toBeNull();
+    expect(calls.filter(c => c.name === 'createWompiCheckout').map(c => JSON.parse(c.options.body).data)).toEqual([{ tenantId: 't1', rechargeId: reference }]);
+    expect(calls.filter(c => c.name === 'reconcileWompiPayment').length).toBeGreaterThan(0);
   });
 });
 
@@ -290,7 +309,9 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     fireEvent.click(await screen.findByRole('button', { name: 'Ver total' }));
     fireEvent.click(await screen.findByRole('button', { name: /Continuar a Wompi por/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Tu recarga quedó pendiente');
-    expect(await screen.findByRole('link', { name: /Abrir checkout externo/ })).toHaveAttribute('href', checkout);
+    fireEvent.click(await screen.findByRole('button', { name: /Consultar pago antes de continuar/ }));
+    await act(async () => {});
+    expect(screen.queryByRole('link', { name: /página de pago/ })).toBeNull();
     expect(assign).not.toHaveBeenCalled();
     expect(calls.filter(call => call.name === 'createWompiCheckout')).toHaveLength(1);
   });
@@ -306,6 +327,72 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     await act(async () => {});
     const bodies = calls.filter(call => call.name === 'createWompiCheckout').map(call => JSON.parse(call.options.body).data);
     expect(bodies).toHaveLength(2); expect(bodies[1]).toEqual(bodies[0]); expect(assign).not.toHaveBeenCalled(); expect(widgetOpen).toHaveBeenCalledTimes(1);
+  });
+  it('an uncertain create preserves its operation ID across component remount (back/reload)', async () => {
+    transport(async () => { throw new Error('Synthetic lost response'); });
+    const first = render(<WompiPaymentOption amount="20000" tenantId="t1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver total' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Continuar a Wompi por/ }));
+    await screen.findByRole('alert'); first.unmount();
+    render(<WompiPaymentOption amount="20000" tenantId="t1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver total' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Continuar a Wompi por/ }));
+    await screen.findByRole('alert');
+    const bodies = calls.filter(call => call.name === 'createWompiCheckout').map(call => JSON.parse(call.options.body).data);
+    expect(bodies).toHaveLength(2); expect(bodies[1].idempotencyKey).toBe(bodies[0].idempotencyKey);
+    expect(widgetOpen).not.toHaveBeenCalled();
+  });
+  it('a completed payment releases only its operation ID so a later intentional same-amount recharge is possible', async () => {
+    transport();
+    const first = render(<WompiPaymentOption amount="20000" tenantId="t1" />);
+    await startPayment(); status = 'sandbox_approved';
+    await act(async () => widgetOpen.mock.calls[0][0](undefined));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cerrar', exact: true }));
+    first.unmount(); status = 'pending';
+    render(<WompiPaymentOption amount="20000" tenantId="t1" />);
+    await startPayment();
+    const keys = calls.filter(call => call.name === 'createWompiCheckout').map(call => JSON.parse(call.options.body).data.idempotencyKey);
+    expect(keys).toHaveLength(2); expect(keys[0]).not.toBe(keys[1]);
+  });
+  it.each(['timeout', 'lease'])('a new SDK locator with %s cannot inherit a previous rejected receipt', async reason => {
+    transport(); const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, options) => {
+      const name = String(url).split('/').at(-1)!;
+      if (name === 'reconcileWompiPayment' && JSON.parse(options!.body as string).data.transactionId) {
+        calls.push({ name, options });
+        return reason === 'timeout' ? new Response(JSON.stringify({ error: { code: 'unavailable' } }), { status: 503 })
+          : new Response(JSON.stringify({ result: { status: 'rejected', verificationPending: true } }));
+      }
+      return original(url, options);
+    });
+    render(<WompiPaymentOption amount="20000" tenantId="t1" />);
+    await startPayment(); status = 'rejected';
+    await act(async () => widgetOpen.mock.calls[0][0]({ transaction: { id: 'second-attempt', status: 'APPROVED' } }));
+    expect(screen.getByRole('status')).toHaveTextContent('No repitas el pago');
+    expect(screen.queryByRole('dialog', { name: 'Pago rechazado' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Volver a intentar' })).toBeNull();
+    expect(calls.filter(call => call.name === 'createWompiCheckout')).toHaveLength(1);
+  });
+  it('an additional verified approval shows a support exception instead of claiming all payments credited', async () => {
+    transport(); const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, options) => String(url).endsWith('reconcileWompiPayment')
+      ? new Response(JSON.stringify({ result: { status: 'approved', reconciliationRequired: true } })) : original(url, options));
+    render(<WompiPaymentOption amount="20000" tenantId="t1" />);
+    await startPayment();
+    expect(screen.getByRole('status')).toHaveTextContent('Requiere revisión de soporte');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sdk.writes).toHaveLength(0);
+  });
+  it('server idempotency replay from another tab never opens a second provider checkout', async () => {
+    transport(async () => new Response(JSON.stringify({ result: { checkoutUrl: checkout, feeQuote, resumeOnly: true } })));
+    render(<WompiPaymentOption amount="20000" tenantId="t1" />);
+    await startPayment();
+    expect(screen.getByRole('status')).toHaveTextContent('No repitas el pago');
+    expect(widgetOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar estado del pago' }));
+    await act(async () => {});
+    expect(widgetOpen).not.toHaveBeenCalled();
+    expect(calls.filter(call => call.name === 'createWompiCheckout')).toHaveLength(1);
   });
   it.each(['method', 'amount', 'close'])('discards late preview after %s change without creating or navigating', async change => {
     let finish!: (value: Response) => void;
@@ -412,7 +499,7 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     expect(sdk.writes).toHaveLength(0);
     expect(screen.getByRole('status')).toHaveTextContent('Esperando confirmación Wompi');
   });
-  it('closing the SDK dialog releases the open guard and reopens only the same frozen payment without a second create', async () => {
+  it('closing the SDK dialog enables observation without another provider handoff or create', async () => {
     transport();
     const original = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (url, options) => {
@@ -431,9 +518,9 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
       await screen.findByRole('button', { name: 'Wompi abierto' });
       expect(screen.getByRole('button', { name: 'Wompi abierto' })).toBeDisabled();
       await act(async () => dialog.setAttribute('hidden', ''));
-      fireEvent.click(await screen.findByRole('button', { name: /Volver a Wompi/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Consultar estado del pago' }));
       await act(async () => {});
-      expect(widgetOpen).toHaveBeenCalledTimes(2);
+      expect(widgetOpen).toHaveBeenCalledTimes(1);
       expect(widgetConstructor).toHaveBeenCalledTimes(1);
       expect(widgetConstructor.mock.calls[0][0].reference).toBe(reference);
       expect(calls.filter(call => call.name === 'createWompiCheckout')).toHaveLength(1);
@@ -545,7 +632,7 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Ver total' })); await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /Continuar a Wompi por/ })); await act(async () => {});
     await act(async () => vi.advanceTimersByTimeAsync(75000));
-    expect(screen.getByRole('status')).toHaveTextContent('No pudimos consultar el estado');
+    expect(screen.getByRole('status')).toHaveTextContent('No pudimos verificar este intento');
     expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'false');
     expect(screen.queryByRole('dialog')).toBeNull();
     view.unmount();
@@ -557,9 +644,9 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     render(<WompiPaymentOption amount="20000" tenantId="t1" />);
     await startPayment();
     await act(async () => widgetOpen.mock.calls[0][0](undefined));
-    expect(screen.getByRole('button', { name: 'Volver a Wompi' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Consultar estado del pago' })).toBeEnabled();
     status = 'sandbox_approved';
-    fireEvent.click(screen.getByRole('button', { name: 'Volver a Wompi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar estado del pago' }));
     expect(await screen.findByRole('dialog', { name: 'Prueba aprobada' })).toHaveTextContent('Sin saldo real');
     expect(widgetOpen).toHaveBeenCalledTimes(1);
     expect(calls.filter(call => call.name === 'createWompiCheckout')).toHaveLength(1);
@@ -629,8 +716,8 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     render(<WompiPaymentOption amount="20000" tenantId="t1" />);
     await startPayment();
     await act(async () => widgetOpen.mock.calls[0][0]({ transaction: { status: 'APPROVED' } }));
-    expect(screen.getByRole('status')).toHaveTextContent('No pudimos consultar el estado');
-    fireEvent.click(screen.getByRole('button', { name: 'Volver a Wompi' }));
+    expect(screen.getByRole('status')).toHaveTextContent('No pudimos verificar este intento');
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar estado del pago' }));
     await act(async () => {});
     expect(widgetOpen).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -657,7 +744,7 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
     fireEvent.click(await screen.findByRole('button', { name: 'Retomar pago Wompi' }));
     const result = await screen.findByRole('dialog', { name: terminal === 'approved' ? 'Pago aprobado' : terminal === 'sandbox_approved' ? 'Prueba aprobada' : 'Pago rechazado' });
     if (terminal === 'approved') expect(result).toHaveTextContent('$20.000 COP');
-    expect(calls.map(call => call.name)).toEqual(['getWompiAvailability', 'getRechargeHistory']);
+    expect(calls.map(call => call.name)).toEqual(['getWompiAvailability', 'reconcileWompiPayment', 'getRechargeHistory']);
     expect(widgetOpen).not.toHaveBeenCalled();
     if (terminal === 'rejected') {
       fireEvent.click(screen.getByRole('button', { name: 'Volver a intentar' }));
@@ -812,6 +899,30 @@ describe('read-only preview and explicit final handoff (real API graph)', () => 
 });
 
 describe('server-authoritative history on return', () => {
+  it('a rejected receipt does not suppress verification of a different returned transaction', async () => {
+    status = 'rejected'; const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, options) => {
+      if (String(url).endsWith('reconcileWompiPayment')) {
+        expect(JSON.parse(options!.body as string).data.transactionId).toBe('UNTRUSTED');
+        status = 'approved';
+        return new Response(JSON.stringify({ result: { status, providerChecked: true } }));
+      }
+      return original(url, options);
+    });
+    render(<HistorialRecargas />);
+    expect(await screen.findByText('Pago confirmado por el servidor. Recarga aprobada.')).toBeInTheDocument();
+    expect(sdk.writes).toHaveLength(0);
+  });
+  it.each(['timeout', 'lease'])('returned locator with %s remains unknown instead of showing cached rejection', async reason => {
+    status = 'rejected'; const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, options) => String(url).endsWith('reconcileWompiPayment')
+      ? reason === 'timeout' ? new Response(JSON.stringify({ error: { code: 'unavailable' } }), { status: 503 })
+        : new Response(JSON.stringify({ result: { status: 'rejected', verificationPending: true } })) : original(url, options));
+    render(<HistorialRecargas />);
+    expect(await screen.findByText(/No pudimos consultar la confirmación/)).toHaveTextContent('No repitas el pago');
+    expect(screen.queryByText('El pago no fue aprobado. No se acreditó saldo.')).toBeNull();
+    expect(widgetOpen).not.toHaveBeenCalled();
+  });
   it('redirect locator recovers a lost webhook through backend, then re-reads the authenticated receipt', async () => {
     const original = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (url, options) => {
@@ -876,7 +987,9 @@ describe('server-authoritative history on return', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión para ver mi recarga' }));
     expect(loginEvent).toHaveBeenCalledOnce();
     window.removeEventListener('openAuthModal', loginEvent);
-    expect(window.location.search).toContain('v=t1&wompi_ref=');
+    expect(window.location.pathname).toBe('/tienda/t1/historial-recargas');
+    expect(new URLSearchParams(window.location.search).get('wompi_ref')).toBe(reference);
+    expect(new URLSearchParams(window.location.search).get('id')).toBe('UNTRUSTED');
     const user = session('owner'); sdk.emit(auth, user);
     act(() => useAuthStore.setState({ user: user as unknown as User }));
     await screen.findByText(/Estamos confirmando/);

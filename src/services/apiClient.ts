@@ -98,7 +98,7 @@ async function call<Res>(name: string, data: unknown, panel: boolean): Promise<{
     return await execute<Res>(name, data, controller.signal, panel);
   } catch (err) {
     if (isFunctionsError(err)) throw err;
-    if (controller.signal.aborted) throw functionsError('deadline-exceeded', 'deadline-exceeded');
+    if (controller.signal.aborted) throw functionsError('deadline-exceeded', 'La consulta tardó más de lo esperado. Revisá el estado de la operación antes de reintentar.');
     throw functionsError('unavailable', FRIENDLY_UNAVAILABLE);
   } finally {
     clearTimeout(timer);

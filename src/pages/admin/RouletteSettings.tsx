@@ -66,7 +66,7 @@ const RouletteSettings = () => {
         prizes,
       });
       
-      alert('✅ Configuración guardada correctamente en Firestore!');
+      alert('Configuración guardada correctamente.');
     } catch (error) {
       console.error('Error saving roulette config:', error);
       alert('Error al guardar la configuración: ' + (error instanceof Error ? error.message : 'Error desconocido'));

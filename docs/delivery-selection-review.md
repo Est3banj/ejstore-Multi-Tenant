@@ -1,5 +1,75 @@
 # Revisión de selección antes de versionar — 2026-11-30
 
+## Dictamen vigente conjunto — 2026-12-02
+
+**GO solicitar autorización de commit LOCAL selectivo60,49 modify/11 add/0 delete**
+contra `220a854c012c7f902959ec6393c4f8a8a4663320`. La lista autoritativa es
+`delivery-selection-review.json:integrationClosure.exactDelta.paths`, con hashes de
+bytes y patches HEAD; review/inventario omiten hashes internos para evitar ciclos.
+Las selecciones Wompi21, overlay20 y routing30 siguientes quedan como unidades de
+procedencia; su unión deduplicada60 es la próxima entrega. No se selecciona la lista
+global histórica de `delivery-selection.json:proposedCommit` contra b463d89.
+
+Revisión de archivos/hunks completos: routing/SEO, backend Wompi, consumidores y
+copy/tests se integran sin perder overlays. Corregidos canonical transitorio de root
+con subdominio (tres casos) y router legacy en fixture Product/PurchaseResult. No se
+relajaron aserciones financieras/autoridad ni criterios de runners. Gate integral
+final exit0: backend588/API75/P096/contratos240/frontend581 (58 archivos), reglas
+20/31/14, handlers29/runtime23/events5, histórico14+32, lint global0/0, tipos,
+boundary51, inventario2093/negativos y YAML PASS. Fallo intermedio contrato239/240
+con causa/solución/logs registrado en closure. Gate posterior completo, no sólo rerun
+filtrado, PASS. Snapshot HEAD+60 sin overlays ajenos: lint/tipos/inventario/boundary y
+frontend581 PASS;381 módulos fuente iguales. Imports AST184 archivos/661 referencias,
+sin dependencia excluida/cambiada fuera de selección; evidencia hash-only en scratch.
+
+Marketing independiente:1.498 rutas explícitas excluidas por grupos con hashes en
+`integrationClosure.independentMaterial`, preservadas. Harness consume source SPA,
+no hay import inverso ni root script/workflow que lo requiera. No se inspeccionan
+capturas ni se aprueba video/publicación. Se quita únicamente import React sin uso
+del harness, preservando semántica; ese archivo continúa fuera del commit propuesto.
+Sin ignores ESLint nuevos ni modificación del checker/ancla. Negativo unknown-src
+ejecutado en snapshot: check y regeneración rechazan una nueva fuente bajo src.
+
+Hotfix API en producción según el usuario, sin nueva verificación remota; copy20
+publicado según custodia previa. Rutas/SEO siguen LOCALES, sin URL nueva publicada.
+Release integración NO-GO separado; próximo pedido es autorización de commit60,
+sin build/deploy implícitos. Evidencia completa y continuidad: encabezado de closure.
+
+## Selección vigente Wompi sobre220a854 — 2026-12-01
+
+Autoridad nueva: `delivery-selection-review.json:wompiIncidentFollowup.exactDelta.paths`.
+**21 rutas completas (18 modify/3 add/0 delete)**. Las once iniciales no son autónomas:
+se agregan RechargeConditions (prop sandbox), RechargeModal (callback de error seguro),
+ProductionRechargeSupport (hunk compartido de historial/contacto) y WompiAvailabilityHttp
+(recuperación por foco con cliente HTTP real), contrato reseller/runner y cuatro docs
+de cierre/inventario. El contrato/runner se suman por fallo real del gate: expectativa
+de reapertura obsolete y contador221→240 (197 focalizadas+43 contratos), sin relajar
+asserts de token/owner/tenant, payload, cero skips/todo. Contratos dirigidos240/240 PASS.
+No se selecciona el resto del copy20 publicado; se conservan sus bytes y hashes de
+custodia, sin inferir que el parche de API esté publicado. Ver closure e incidente.
+
+Revisión de source/tests contra HEAD y overlay público: consumo global, ledger y
+saldo atómicos, aprobación protegida, segunda aprobación sin crédito extra, historial
+del primer rechazo, autoridad original y verificación fresca del proveedor conservados.
+Retomar/replay sólo consulta; clave de operación estable tras respuesta perdida;
+lease/timeout nunca certifica rechazo. No hay ampliación de trust, fees ni IDs de
+incidente hardcodeados en código/fixtures. gRPC3 exacto reproducido en concurrencia,
+sin doble crédito: wrapper emulator-only existente ahora cubre settlement; regresiones
+RED94/96 comprueban fallo previo y controles no-emulador/unrelated/exhaustion.
+**Final GO source/solicitar commit selectivo21, release NO-GO**: integral Node22 exit0,
+backend588/API75/P096/contratos240/frontend541; global lint0/0, tipos, negativos,
+inventario589, rules20/31/14/histórico14+32 PASS. P0 dirigido96 + stress settlement20
+PASS. Source HEAD+21 sin copy12 restante: typecheck/frontend534/contratos240 PASS.
+No se ocultan intermedios: contrato obsolete; webhook gRPC3 corregido; fixture nueva
+ID estático corregida; customerMembership gRPC3 fuera del parche, no declarado resuelto.
+Log final SHA256 `c3b6389609010fede1f498403e67d29d655324807c490fa19a0bb96172a2997a`.
+RED original HEAD220a854 revalidado; no se promete ausencia universal de intermitencia.
+
+Se incorpora sólo autoridad explícita `additionalReviewedPaths`; checker y ancla,
+negativos, expectativas históricas y exclusiones no se cambian. Lista global histórica
+del inventario NO es la selección próxima. No stage/commit/build/deploy autorizados.
+Release NO-GO; cierre finito y límites operativos detallados en closure vigente.
+
 ## Cierre conjunto vigente contra20da1f0
 
 La selección autoritativa del próximo commit es

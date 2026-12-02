@@ -47,8 +47,8 @@ function mount(node: React.ReactNode, path = '/') {
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={query}><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></QueryClientProvider>);
 }
-const product = () => mount(<Routes><Route path="/servicio/:id" element={<Product />} /><Route path="/compra-exitosa/:purchaseId" element={<PurchaseResult />} /></Routes>, '/servicio/svc');
-const purchase = () => mount(<Routes><Route path="/compra/:purchaseId" element={<PurchaseResult />} /></Routes>, '/compra/purchased');
+const product = () => mount(<Routes><Route path="/tienda/:slug/servicio/:id" element={<Product />} /><Route path="/tienda/:slug/compra-exitosa/:purchaseId" element={<PurchaseResult />} /></Routes>, '/tienda/t1/servicio/svc');
+const purchase = () => mount(<Routes><Route path="/tienda/:slug/compra-exitosa/:purchaseId" element={<PurchaseResult />} /></Routes>, '/tienda/t1/compra-exitosa/purchased');
 
 beforeEach(() => {
   stop = undefined;
@@ -155,9 +155,14 @@ describe('Wompi real import/session contracts / external boundaries only', () =>
     expect(requests.every(r => r.headers.Authorization === 'Bearer token-reseller-B')).toBe(true);
     expect(requests[0].data).toEqual({});
     fireEvent.click(await screen.findByRole('button', { name: 'Retomar pago Wompi' }));
-    await screen.findByRole('button', { name: /Continuar a Wompi/ });
+    fireEvent.click(await screen.findByRole('button', { name: 'Consultar estado del pago' }));
+    await settle();
     expect(requests.find(r => r.name === 'createWompiCheckout')).toMatchObject({ headers: { Authorization: 'Bearer token-reseller-B' }, data: { tenantId: 't1', rechargeId: reference } });
     expect(requests.find(r => r.name === 'createWompiCheckout')?.data).not.toHaveProperty('amount');
+    expect(requests.filter(r => r.name === 'createWompiCheckout')).toHaveLength(1);
+    expect(requests.filter(r => r.name === 'reconcileWompiPayment').every(r => r.data.rechargeId === reference && !Object.hasOwn(r.data, 'amount'))).toBe(true);
+    expect(document.querySelector('script[src*="wompi"]')).toBeNull();
+    expect(sdk.writes).toHaveLength(0);
     const historyCount = requests.filter(r => r.name === 'getRechargeHistory').length;
     fireEvent(document, new Event('visibilitychange'));
     // The history and the prepared-payment control both reconcile on return.

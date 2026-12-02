@@ -35,9 +35,7 @@ vi.mock('../services/tenant', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/tenant')>();
   return {
     ...actual,
-    detectTenantFromUrl: vi.fn(
-      () => new URLSearchParams(window.location.search).get('v')
-    ),
+    detectTenantFromUrl: vi.fn(actual.detectTenantFromUrl),
     getTenantById: vi.fn(async (id: string) => ({ id, name: `Store ${id}` })),
     getFeaturedTenants: vi.fn(async () => []),
   };

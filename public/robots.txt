@@ -1,0 +1,11 @@
+User-agent: *
+Disallow: /admin
+Disallow: /login
+Disallow: /r/
+Disallow: /cuenta/
+Disallow: /tienda/*/login
+Disallow: /tienda/*/mis-servicios
+Disallow: /tienda/*/historial-recargas
+Disallow: /tienda/*/compra-exitosa/
+
+Sitemap: https://ejstreaming.shop/sitemap.xml

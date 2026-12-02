@@ -34,7 +34,7 @@ const MainLayout = (): JSX.Element => {
           element.scrollIntoView({ behavior: 'smooth' });
         }, 100);
       }
-    } else if (location.pathname === '/') {
+    } else if (/^\/tienda\/[^/]+\/?$/.test(location.pathname)) {
       window.scrollTo(0, 0);
     }
   }, [location]);
@@ -118,6 +118,7 @@ const MainLayout = (): JSX.Element => {
   }, [settings]);
 
   useEffect(() => {
+    const originalFavicon = document.querySelector("link[rel~='icon']")?.getAttribute('href') || '/ejstream.png';
     if (tenant) {
       if (tenant.logoUrl) {
         let favicon = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
@@ -129,10 +130,8 @@ const MainLayout = (): JSX.Element => {
         favicon.href = tenant.logoUrl;
       }
       
-      if (tenant.name) {
-        document.title = `${tenant.name} - Servicios Digitales`;
-      }
     }
+    return () => { document.querySelector("link[rel~='icon']")?.setAttribute('href', originalFavicon); };
   }, [tenant]);
 
   if (loading) {

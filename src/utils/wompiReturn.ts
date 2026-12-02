@@ -1,3 +1,5 @@
+import { buildStorePath, validTenantSlug } from './storePaths';
+
 // The origin comes only from window.location.origin at the call site, never
 // from a query parameter, provider callback or caller-supplied return URL.
 export function checkoutWithReturn(checkoutUrl: string, origin: string, tenantId: string | undefined): string {
@@ -12,7 +14,7 @@ export function checkoutWithReturn(checkoutUrl: string, origin: string, tenantId
     throw new Error('Origen de retorno inválido');
   }
   const reference = checkout.searchParams.get('reference');
-  if (!tenantId || !reference || !/^[a-zA-Z0-9_-]{1,128}$/.test(reference)) throw new Error('Retorno de pago inválido');
+  if (!tenantId || !validTenantSlug(tenantId) || !reference || !/^[a-zA-Z0-9_-]{1,128}$/.test(reference)) throw new Error('Retorno de pago inválido');
   // CloudFront rejects loopback redirect targets, including HTTPS localhost.
   // Only local DEV sandbox may continue without the optional return parameter.
   if (local) {
@@ -22,8 +24,7 @@ export function checkoutWithReturn(checkoutUrl: string, origin: string, tenantId
     checkout.searchParams.delete('redirect-url');
     return checkout.href;
   }
-  const back = new URL('/historial-recargas', site.origin);
-  back.searchParams.set('v', tenantId);
+  const back = new URL(buildStorePath(tenantId, '/historial-recargas'), site.origin);
   back.searchParams.set('wompi_ref', reference);
   checkout.searchParams.set('redirect-url', back.href);
   return checkout.href;

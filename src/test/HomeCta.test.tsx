@@ -185,7 +185,7 @@ describe('Home CTA Option C — CTAs dobles', () => {
   it('secundario "Ver diamantes" navega con ?v= + #servicios (withTenantParam)', async () => {
     renderHome();
     const expected = withTenantParam('/#servicios');
-    expect(expected).toContain('v=StoreA');
+    expect(expected).toBe('/tienda/StoreA#servicios');
 
     const secondary = screen.getByTestId('register-cta-secondary');
     expect(secondary).toHaveTextContent('Ver diamantes');

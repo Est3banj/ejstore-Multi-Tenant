@@ -113,7 +113,7 @@ export const OtpVerifyPanel = ({ onVerified }: OtpVerifyPanelProps) => {
       <div>
         <h2 className="text-xl font-bold text-white">Verifica tu correo</h2>
         <p className="text-white/60 text-sm mt-2">
-          Enviamos un código de 6 dígitos a{' '}
+          Ingresá el código de 6 dígitos para verificar{' '}
           <span className="text-white font-medium">{user?.email || 'tu correo'}</span>
         </p>
       </div>

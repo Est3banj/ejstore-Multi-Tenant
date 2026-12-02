@@ -44,7 +44,7 @@ export function WompiPaymentResult({ status, baseAmount, onClose, onRetry, canRe
     }}
     className="glass fixed inset-0 z-50 !m-auto h-fit w-[calc(100%_-_2rem)] max-w-lg rounded-2xl p-5 sm:p-6 max-h-[90dvh] overflow-y-auto overscroll-contain border-0 text-white backdrop:bg-black/80 backdrop:backdrop-blur-sm [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
     <RechargeResultContent success={!pending && !rejected} pending={pending} title={label} message={pending
-      ? 'El servidor aún no confirmó el pago. Consultá el estado en el historial. No repitas el pago.' : rejected
+      ? 'El pago todavía no está confirmado. Consultá el estado en el historial. No repitas el pago.' : rejected
       ? 'El pago no fue aprobado. Podés volver a intentarlo.'
       : status === 'sandbox_approved' ? 'Sin saldo real. Este pago fue una prueba.'
         : `Se acreditaron ${formatWompiAmount(baseAmount)} de saldo.`}>

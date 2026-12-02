@@ -1,11 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from '../App';
 import { useAuthStore } from '../store/authStore';
 import { useTenantStore } from '../store/tenantStore';
 import { TENANT_DEFAULTS } from '../types';
-import { getTenantById } from '../services/tenant';
+import { detectTenantFromUrl, getTenantById } from '../services/tenant';
+import { MemoryRouter } from 'react-router-dom';
+import PublicMetadata from '../components/PublicMetadata';
+import { checkUserRole } from '../services/auth';
 import { withTenantParam, currentTenantId } from '../utils/tenantUrl';
 
 // onAuthChange real devuelve el resultado de onAuthStateChanged (mockeado en setup.ts,
@@ -16,6 +19,8 @@ vi.mock('../services/auth', async (importOriginal) => {
     ...actual,
     onAuthChange: vi.fn(() => vi.fn()),
     logout: vi.fn(async () => {}),
+    checkUserRole: vi.fn(async () => ({ role: 'client', tenantId: 'StoreA' })),
+    login: vi.fn(async () => undefined),
   };
 });
 
@@ -39,9 +44,7 @@ vi.mock('../services/tenant', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/tenant')>();
   return {
     ...actual,
-    detectTenantFromUrl: vi.fn(
-      () => new URLSearchParams(window.location.search).get('v')
-    ),
+    detectTenantFromUrl: vi.fn(actual.detectTenantFromUrl),
     getTenantById: vi.fn(async (id: string) => ({ id, name: `Store ${id}` })),
     getFeaturedTenants: vi.fn(async () => []),
   };
@@ -93,21 +96,100 @@ const spaNavigateTo = (path: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState({}, '', '/');
+  vi.mocked(getTenantById).mockImplementation(async (id: string) => ({ ...TENANT_DEFAULTS, id, name: `Store ${id}` }));
   seedAuth();
   seedTenant(null);
+});
+
+describe('canonical storefront and stable landing', () => {
+  it.each(['loading', 'missing', 'resolved'] as const)('subdomain root never advertises the apex landing while %s', state => {
+    // Model the existing hostname fallback before the legacy client replace runs.
+    const detect = vi.mocked(detectTenantFromUrl).getMockImplementation()!;
+    vi.mocked(detectTenantFromUrl).mockReturnValue('StoreB');
+    useTenantStore.setState({ tenant: state === 'resolved' ? tenantOf('StoreB') : null, loading: state === 'loading', error: state === 'missing' ? 'Tenant no encontrado' : null });
+    try {
+      render(<MemoryRouter initialEntries={['/']}><PublicMetadata /></MemoryRouter>);
+      expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+      expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+    } finally {
+      vi.mocked(detectTenantFromUrl).mockImplementation(detect);
+    }
+  });
+  it('store login restores the same-store return path after explicit customer login', async () => {
+    const target = '/tienda/StoreB/historial-recargas?wompi_ref=R1&id=TX1';
+    renderAppAt(`/tienda/StoreB/login?returnTo=${encodeURIComponent(target)}`);
+    const submit = await screen.findByRole('button', { name: 'Iniciar Sesión' });
+    fireEvent.change(screen.getByPlaceholderText('correo@ejemplo.com'), { target: { value: 'synthetic@example.invalid' } });
+    fireEvent.change(screen.getByPlaceholderText('••••••••••••••••'), { target: { value: 'synthetic-password' } });
+    fireEvent.submit(submit.closest('form')!);
+    await act(async () => {});
+    act(() => seedAuth({ role: 'client', user: { uid: 'u1', providerData: [] } as never, emailVerified: true }));
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe(target));
+    expect(useTenantStore.getState().tenant?.id).toBe('StoreB');
+  });
+  it.each([null, 'admin', 'superadmin', 'reseller', 'client'] as const)('root stays landing for role %s even with a previously loaded tenant', async role => {
+    seedAuth({ role, userTenantId: role ? 'StoreA' : null, ...(role ? { user: { uid: 'u1', providerData: [] } as never } : {}) });
+    seedTenant(tenantOf('StoreA'));
+    renderAppAt('/');
+    expect(await screen.findByText('Plataforma líder en servicios digitales')).toBeInTheDocument();
+    await waitFor(() => expect(useTenantStore.getState().tenant).toBeNull());
+    expect(window.location.pathname).toBe('/');
+    expect(document.title).toBe('EJ STREAM');
+    expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://ejstreaming.shop/');
+  });
+  it('replaces a legacy return without dropping transaction locators or hash', async () => {
+    renderAppAt('/historial-recargas?tenant=StoreB&wompi_ref=R1&id=TX1&provider=wompi#pago');
+    await waitFor(() => expect(window.location.pathname).toBe('/tienda/StoreB/historial-recargas'));
+    expect(new URLSearchParams(window.location.search).get('id')).toBe('TX1');
+    expect(new URLSearchParams(window.location.search).get('wompi_ref')).toBe('R1');
+    expect(window.location.hash).toBe('#pago');
+    expect(await screen.findByText(/Iniciá sesión para consultar tu recarga/)).toBeInTheDocument();
+  });
+  it('canonical, title and description change across stores and reset on landing', async () => {
+    renderAppAt('/tienda/StoreA?utm_source=local');
+    await waitFor(() => expect(document.title).toBe('Store StoreA - Servicios Digitales'));
+    expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://ejstreaming.shop/tienda/StoreA');
+    spaNavigateTo('/tienda/StoreB');
+    await waitFor(() => expect(document.title).toBe('Store StoreB - Servicios Digitales'));
+    expect(document.querySelectorAll('link[rel="canonical"]')).toHaveLength(1);
+    expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toContain('Store StoreB');
+    expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://ejstreaming.shop/tienda/StoreB');
+    spaNavigateTo('/?utm_source=local');
+    await waitFor(() => expect(document.title).toBe('EJ STREAM'));
+    expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).not.toContain('StoreB');
+    expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://ejstreaming.shop/');
+  });
+  it('unknown tenant clears the previous tenant and is not indexable', async () => {
+    vi.mocked(getTenantById).mockResolvedValue(null);
+    seedTenant(tenantOf('StoreA'));
+    renderAppAt('/tienda/missing');
+    await waitFor(() => expect(useTenantStore.getState().error).toBe('Tenant no encontrado'));
+    expect(useTenantStore.getState().tenant).toBeNull();
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+    expect(window.location.pathname).toBe('/tienda/missing');
+  });
+  it('forged public slug does not grant membership', async () => {
+    renderAppAt('/tienda/StoreB');
+    await waitFor(() => expect(useTenantStore.getState().tenant?.id).toBe('StoreB'));
+    expect(await useTenantStore.getState().selectTenant('StoreB', 'u1')).toBe(false);
+    expect(checkUserRole).toHaveBeenCalledWith('u1');
+    expect(useTenantStore.getState().error).toBe('No tienes acceso a este tenant');
+  });
 });
 
 describe('withTenantParam — propagación del ?v= en links internos', () => {
   it('agrega ?v= con el tenant del store y preserva params y hash', () => {
     seedTenant(tenantOf('StoreA'));
-    expect(withTenantParam('/')).toBe('/?v=StoreA');
-    expect(withTenantParam('/#categorias')).toBe('/?v=StoreA#categorias');
-    expect(withTenantParam('/mis-servicios?x=1')).toBe('/mis-servicios?x=1&v=StoreA');
+    expect(withTenantParam('/')).toBe('/tienda/StoreA');
+    expect(withTenantParam('/#categorias')).toBe('/tienda/StoreA#categorias');
+    expect(withTenantParam('/mis-servicios?x=1')).toBe('/tienda/StoreA/mis-servicios?x=1');
   });
 
   it('no duplica el parámetro si ya existe', () => {
     seedTenant(tenantOf('StoreA'));
-    expect(withTenantParam('/?v=StoreA')).toBe('/?v=StoreA');
+    expect(withTenantParam('/?v=StoreA')).toBe('/tienda/StoreA');
   });
 
   it('sin tenant activo devuelve el path sin tocar', () => {
@@ -135,7 +217,7 @@ describe('precedencia de tenant: URL ?v= vs sesión (auth)', () => {
   });
 
   it('loadTenantFromAuth SÍ carga el tenant de la sesión cuando la URL no pide ninguno', async () => {
-    window.history.pushState({}, '', '/');
+    window.history.pushState({}, '', '/admin/dashboard');
     seedTenant(null);
 
     await useTenantStore.getState().loadTenantFromAuth('StoreA');
@@ -206,7 +288,7 @@ describe('re-sincronización SPA del tenant con la URL (back/forward)', () => {
     seedTenant(tenantOf('StoreA'));
 
     renderAppAt('/?v=StoreA');
-    spaNavigateTo('/mis-servicios');
+    spaNavigateTo('/r/dashboard');
 
     await waitFor(() =>
       expect(useTenantStore.getState().tenant?.id).toBe('StoreA')
@@ -282,7 +364,7 @@ describe('logout y recarga: la tienda de la sesión no sobrevive donde no debe',
     renderAppAt('/?v=StoreA&recarga=1');
 
     await waitFor(() =>
-      expect(window.location.pathname + window.location.search).toBe('/?v=StoreA')
+      expect(window.location.pathname + window.location.search).toBe('/tienda/StoreA')
     );
   });
 });
@@ -295,22 +377,22 @@ describe('links internos llevan el tenant actual', () => {
     renderAppAt('/?v=StoreA');
 
     const logo = await screen.findByRole('link', { name: 'Mi Tienda' }, { timeout: 5000 });
-    expect(logo).toHaveAttribute('href', '/?v=StoreA');
+    expect(logo).toHaveAttribute('href', '/tienda/StoreA');
 
     const inicio = await screen.findByRole('link', { name: 'Inicio' }, { timeout: 5000 });
-    expect(inicio).toHaveAttribute('href', '/?v=StoreA');
+    expect(inicio).toHaveAttribute('href', '/tienda/StoreA');
 
     // Header + Footer: todos los links a categorías/servicios llevan ?v=
     const categorias = await screen.findAllByRole('link', { name: 'Categorías' }, { timeout: 5000 });
     expect(categorias.length).toBeGreaterThan(0);
     categorias.forEach((link) =>
-      expect(link).toHaveAttribute('href', '/?v=StoreA#categorias')
+      expect(link).toHaveAttribute('href', '/tienda/StoreA#categorias')
     );
 
     const servicios = await screen.findAllByRole('link', { name: 'Servicios' }, { timeout: 5000 });
     expect(servicios.length).toBeGreaterThan(0);
     servicios.forEach((link) =>
-      expect(link).toHaveAttribute('href', '/?v=StoreA#servicios')
+      expect(link).toHaveAttribute('href', '/tienda/StoreA#servicios')
     );
   }, 10000);
 });

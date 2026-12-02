@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { detectTenantFromUrl, tenantSubdomainFromHostname } from './tenant';
+import { detectTenantFromUrl, resolveTenantUrl, tenantSubdomainFromHostname } from './tenant';
 
 describe('tenantSubdomainFromHostname — detección por hostname (pura)', () => {
   it('subdominio de tienda → slug del tenant', () => {
@@ -26,6 +26,14 @@ describe('tenantSubdomainFromHostname — detección por hostname (pura)', () =>
 });
 
 describe('detectTenantFromUrl — precedencia de params sobre hostname', () => {
+  it('path > v > tenant > subdomain, and malformed path fails closed', () => {
+    const host = 'old.ejstreaming.shop';
+    expect(resolveTenantUrl('/tienda/ej', '?v=other&tenant=third', host)).toBe('ej');
+    expect(resolveTenantUrl('/', '?v=other&tenant=third', host)).toBe('other');
+    expect(resolveTenantUrl('/', '?tenant=third', host)).toBe('third');
+    expect(resolveTenantUrl('/', '', host)).toBe('old');
+    expect(resolveTenantUrl('/tienda/%2fwrong', '?v=ej', host)).toBeNull();
+  });
   const originalUrl = window.location.href;
 
   afterEach(() => {

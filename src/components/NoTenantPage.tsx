@@ -10,14 +10,10 @@ const NoTenantPage = (): JSX.Element => {
           Tienda no encontrada
         </h1>
         <p className="text-white/70 mb-6">
-          No se especificó una tienda en la URL
+          No pudimos encontrar la tienda de este enlace. Revisá que el enlace esté completo o pedile uno actualizado a la tienda.
         </p>
         <div className="glass p-4 rounded-lg text-left">
-          <p className="text-white/50 text-sm mb-2">Prueba alguna de estas URLs:</p>
-          <ul className="text-white/70 text-sm space-y-1">
-            <li>• <code className="bg-white/10 px-2 py-1 rounded">/?v=micromercado</code></li>
-            <li>• <code className="bg-white/10 px-2 py-1 rounded">/?tenant=mitienda</code></li>
-          </ul>
+          <a href="/" className="text-white/70 text-sm underline">Volver al inicio</a>
         </div>
       </div>
     </div>

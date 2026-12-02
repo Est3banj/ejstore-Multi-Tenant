@@ -113,7 +113,7 @@ describe('customCallable', () => {
     const err = await pending;
 
     expect(err.code).toBe('functions/deadline-exceeded');
-    expect(err.message).toBe('deadline-exceeded');
+    expect(err.message).toBe('La consulta tardó más de lo esperado. Revisá el estado de la operación antes de reintentar.');
   });
 
   it('rejects with functions/unavailable when the network is down', async () => {

@@ -16,13 +16,13 @@ const RouteFallback: React.FC<Props> = ({ error, resetError }) => {
   };
 
   const handleReport = () => {
-    captureException(error, {
+    const eventId = captureException(error, {
       tags: {
         component: 'RouteFallback',
         route: window.location.pathname,
       },
     });
-    alert('Error reportado. Gracias por ayudarnos a mejorar.');
+    alert(eventId ? 'Reporte registrado. Gracias por ayudarnos a mejorar.' : 'No pudimos registrar el reporte. Intentá de nuevo más tarde.');
   };
 
   const handleGoHome = () => {
@@ -47,9 +47,9 @@ const RouteFallback: React.FC<Props> = ({ error, resetError }) => {
       <div style={{ fontSize: '48px', marginBottom: '16px' }}>😕</div>
       <h2 style={{ margin: '0 0 8px', color: '#333' }}>Algo salió mal</h2>
       <p style={{ margin: '0 0 16px', color: '#666', maxWidth: '400px' }}>
-        Ocurrió un error inesperado al cargar esta página. Nuestro equipo ha sido notificado.
+        No pudimos cargar esta página. Podés reintentar o volver al inicio.
       </p>
-      <div style={{ 
+      {import.meta.env.DEV && <div style={{
         backgroundColor: '#fff3cd', 
         border: '1px solid #ffc107', 
         borderRadius: '4px', 
@@ -60,7 +60,7 @@ const RouteFallback: React.FC<Props> = ({ error, resetError }) => {
         color: '#856404'
       }}>
         Código de error: <strong>{errorCode}</strong>
-      </div>
+      </div>}
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' }}>
         <button
           onClick={handleRetry}
@@ -105,7 +105,7 @@ const RouteFallback: React.FC<Props> = ({ error, resetError }) => {
           Volver al inicio
         </button>
       </div>
-      <details style={{ marginTop: '24px', textAlign: 'left', maxWidth: '600px', width: '100%' }}>
+      {import.meta.env.DEV && <details style={{ marginTop: '24px', textAlign: 'left', maxWidth: '600px', width: '100%' }}>
         <summary style={{ cursor: 'pointer', color: '#666' }}>Detalles técnicos</summary>
         <pre style={{ 
           backgroundColor: '#f5f5f5', 
@@ -118,7 +118,7 @@ const RouteFallback: React.FC<Props> = ({ error, resetError }) => {
         }}>
           {error.stack || error.message}
         </pre>
-      </details>
+      </details>}
     </div>
   );
 };

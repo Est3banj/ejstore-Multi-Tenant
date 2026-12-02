@@ -69,12 +69,12 @@ try {
   const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });
   if (code !== 0) console.error(await readFile(join(scratch, 'firestore-debug.log'), 'utf8'));
   assert.equal(code, 0, 'P0 emulator command failed');
-  for (const [key, count] of Object.entries({ tests: stress ? stress.count : 80, pass: stress ? stress.count : 80, fail: 0, cancelled: 0, skipped: 0, todo: 0 })) {
+  for (const [key, count] of Object.entries({ tests: stress ? stress.count : 96, pass: stress ? stress.count : 96, fail: 0, cancelled: 0, skipped: 0, todo: 0 })) {
     const values = [...output.matchAll(new RegExp(`^# ${key} (\\d+)\\r?$`, 'gm'))];
     assert.equal(values.length, 1, `Missing or ambiguous TAP summary: ${key}`);
     assert.equal(Number(values[0][1]), count, `Expected ${key} ${count}`);
   }
-  console.log(stress ? `Wompi stress: ${stress.count}/${stress.count} passed (${mode}).` : 'P0 + Wompi gate: 80/80 passed; no skipped/cancelled/todo tests.');
+  console.log(stress ? `Wompi stress: ${stress.count}/${stress.count} passed (${mode}).` : 'P0 + Wompi gate: 96/96 passed; no skipped/cancelled/todo tests.');
 } finally {
   clearTimeout(timer); stop(); process.removeListener('SIGINT', interrupt); process.removeListener('SIGTERM', interrupt);
   await rm(scratch, { recursive: true, force: true });

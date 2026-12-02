@@ -60,6 +60,7 @@ describe('OtpVerifyPanel', () => {
     render(<OtpVerifyPanel onVerified={vi.fn()} />);
 
     expect(await screen.findByText('No se pudo enviar el código. Intenta de nuevo.')).toBeVisible();
+    expect(screen.queryByText(/Enviamos un código/)).toBeNull();
   });
 
   it('rate-limit auto-send resumes the cooldown from the server message', async () => {

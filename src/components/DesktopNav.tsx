@@ -6,10 +6,10 @@ const DesktopNav = () => {
   const { role } = useAuthStore();
   const location = useLocation();
 
-  const isActive = (path: string): boolean => location.pathname === path;
+  const isActive = (path: string): boolean => location.pathname === withTenantParam(path).split(/[?#]/)[0];
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string | null): void => {
-    if (location.pathname === '/') {
+    if (isActive('/')) {
       e.preventDefault();
       if (targetId) {
         const element = document.getElementById(targetId);

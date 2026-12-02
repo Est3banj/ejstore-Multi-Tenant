@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div style={{ padding: '20px', textAlign: 'center' }}>
           <h2>Algo salió mal</h2>
-          <p>{this.state.error.message}</p>
+          <p>{import.meta.env.DEV ? this.state.error.message : 'No pudimos cargar este contenido. Intentá de nuevo.'}</p>
           <button onClick={this.resetError}>Reintentar</button>
         </div>
       );

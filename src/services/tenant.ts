@@ -1,6 +1,7 @@
 import { doc, getDoc, where, getDocs, collection, query } from 'firebase/firestore';
 import { db } from './firebase';
 import type { Tenant } from '../types';
+import { storeRoute, validTenantSlug } from '../utils/storePaths';
 
 export const getAllActiveTenants = async (): Promise<Tenant[]> => {
   try {
@@ -115,19 +116,25 @@ export const getTenantBySubdomain = async (subdomain: string): Promise<Tenant | 
 // ningún lado — src/, cypress/, e2e/, functions/, api/ — y generaba confusión
 // sobre un "tenant persistido" que en realidad no existía).
 export const detectTenantFromUrl = (): string | null => {
+  return resolveTenantUrl(window.location.pathname, window.location.search, window.location.hostname);
+};
+
+export const resolveTenantUrl = (pathname: string, search: string, hostname: string): string | null => {
+  const route = storeRoute(pathname);
+  if (route) return route.slug;
   // 1. Parámetros de URL (prioridad máxima)
-  const urlParams = new URLSearchParams(window.location.search);
+  const urlParams = new URLSearchParams(search);
   const tenantFromV = urlParams.get('v');
   const tenantFromQuery = urlParams.get('tenant');
   if (tenantFromV) {
-    return tenantFromV;
+    return validTenantSlug(tenantFromV) ? tenantFromV : null;
   }
   if (tenantFromQuery) {
-    return tenantFromQuery;
+    return validTenantSlug(tenantFromQuery) ? tenantFromQuery : null;
   }
 
   // 2. Subdominio (ej: mitienda.ejstreaming.shop)
-  return tenantSubdomainFromHostname(window.location.hostname);
+  return tenantSubdomainFromHostname(hostname);
 };
 
 // Función PURA extraída para poder testear la detección sin mockear

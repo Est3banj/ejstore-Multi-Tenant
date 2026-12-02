@@ -1,5 +1,6 @@
 import type { WompiCheckoutResponse, WompiWidget, WompiWidgetConfig, WompiWidgetResult } from '../types/wompi';
 import { checkoutWithReturn } from './wompiReturn';
+import { buildStorePath } from './storePaths';
 
 const SCRIPT = 'https://checkout.wompi.co/widget.js';
 let scriptPromise: Promise<void> | undefined;
@@ -54,8 +55,8 @@ export function prepareWompiWidget(data: WompiCheckoutResponse, origin: string, 
       typed.signature?.integrity !== config.signature.integrity)) throw new Error('Detalle del pago Wompi inválido.');
   const redirect = params.get('redirect-url');
   if (redirect) config.redirectUrl = redirect;
-  const history = new URL('/historial-recargas', origin);
-  history.searchParams.set('v', tenantId!); history.searchParams.set('wompi_ref', config.reference);
+  const history = new URL(buildStorePath(tenantId!, '/historial-recargas'), origin);
+  history.searchParams.set('wompi_ref', config.reference);
   return { config, url, history: history.href, environment, transactionId: undefined as string | undefined };
 }
 

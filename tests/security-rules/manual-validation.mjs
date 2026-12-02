@@ -15,8 +15,9 @@ const gates = {
   readiness: null,
 };
 const counts = { candidate: 31, recharges: 14, membership: 20, handlers: 29, runtime: 23, events: 5 };
-// 178 focused cases plus 43 real SDK/HTTP-boundary contracts.
-const frontendTestCount = 221;
+// 197 focused cases (including 19 added Wompi regressions) plus 43 real
+// SDK/HTTP-boundary contracts. Keep exact totals and zero-skip checks below.
+const frontendTestCount = 240;
 const selected = process.argv.slice(2);
 // Membership is explicitly run by validate:vercel; preserve the historical seven-gate default.
 if (selected.length === 0) selected.push(...Object.keys(gates).filter(name => name !== 'membership'));

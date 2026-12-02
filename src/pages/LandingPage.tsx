@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Menu, X, Store, Users, ChevronRight, Sparkles, Shield, Zap, TrendingUp, Globe, ArrowRight, Check } from 'lucide-react';
 import { getFeaturedTenants, getTenantById } from '../services/tenant';
 import type { Tenant } from '../types';
+import { buildStorePath } from '../utils/storePaths';
 
 // ─── Sección Hero ───────────────────────────────────────────────────────────
 const HeroSection = ({ onScrollToPlans, onScrollToTiendas }: { 
@@ -219,7 +220,7 @@ const TiendasSection = ({ tenants }: { tenants: Tenant[] }) => {
           {tenants.map((tenant, i) => (
             <motion.a
               key={tenant.id}
-              href={`/?v=${tenant.id}`}
+              href={buildStorePath(tenant.id)}
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
@@ -395,43 +396,6 @@ const PlanesSection = ({ onSelectPlan }: { onSelectPlan: (plan: string) => void 
   </section>
 );
 
-// ─── Sección Video (placeholder) ────────────────────────────────────────────
-const VideoSection = () => (
-  <section className="relative py-24 px-4">
-    <div className="max-w-4xl mx-auto">
-      <motion.div
-        initial={{ opacity: 0, y: 30 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true }}
-        className="text-center mb-10"
-      >
-        <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
-          Mirá cómo funciona
-        </h2>
-        <p className="text-white/60">
-          En menos de 2 minutos tenés tu tienda lista
-        </p>
-      </motion.div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true }}
-        className="relative aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-white/5 via-black to-white/5 border border-white/10"
-      >
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="text-center">
-            <div className="w-20 h-20 rounded-full bg-white/10 border border-white/20 flex items-center justify-center mx-auto mb-4">
-              <div className="w-0 h-0 border-t-[12px] border-t-transparent border-l-[20px] border-l-white/70 border-b-[12px] border-b-transparent ml-1" />
-            </div>
-            <p className="text-white/40 text-sm">Video próximamente</p>
-          </div>
-        </div>
-      </motion.div>
-    </div>
-  </section>
-);
-
 // ─── Sección Features ───────────────────────────────────────────────────────
 const FeaturesSection = () => (
   <section className="relative py-24 px-4">
@@ -561,19 +525,19 @@ const FormModal = ({ plan, onClose, whatsapp, email }: { plan: string; onClose: 
   };
 
   const handleWhatsApp = () => {
-    if (!nombre || !emailForm) return;
-    const waNumber = whatsapp || '573101234567';
+    if (!nombre || !emailForm || !whatsapp) return;
+    const waNumber = whatsapp.replace(/\D/g, '');
     window.open(`https://wa.me/${waNumber}?text=${getWhatsAppMessage()}`, '_blank');
   };
 
   const handleEmail = () => {
-    if (!nombre || !emailForm) return;
-    const mailTo = email || 'ventas@ejstreaming.shop';
+    if (!nombre || !emailForm || !email) return;
+    const mailTo = email;
     window.location.href = `mailto:${mailTo}?subject=${getEmailSubject()}&body=${getEmailBody()}`;
   };
 
-  const canSendWA = nombre && emailForm;
-  const canSendEmail = nombre && emailForm;
+  const canSendWA = nombre && emailForm && whatsapp?.replace(/\D/g, '');
+  const canSendEmail = nombre && emailForm && email;
 
   return (
     <motion.div
@@ -650,7 +614,7 @@ const FormModal = ({ plan, onClose, whatsapp, email }: { plan: string; onClose: 
 
           <div className="pt-4">
             <p className="text-white/50 text-sm mb-4 text-center">
-              Elegí cómo enviar tu solicitud. Sin compromiso.
+              {whatsapp || email ? 'Elegí cómo enviar tu solicitud. Sin compromiso.' : 'Los canales de contacto no están disponibles en este momento. Intentá de nuevo más tarde.'}
             </p>
             <div className="space-y-3">
               <button
@@ -690,14 +654,11 @@ const LandingPage = () => {
   // Cambiar favicon + title al entrar a la landing, restaurar al salir
   useEffect(() => {
     const originalFavicon = document.querySelector('link[rel="icon"]')?.getAttribute('href') || '/logoej2026.png';
-    const originalTitle = document.title;
     const favicon = document.querySelector('link[rel="icon"]');
     if (favicon) favicon.setAttribute('href', '/ejstream.png');
-    document.title = 'EJ STREAM';
 
     return () => {
       if (favicon) favicon.setAttribute('href', originalFavicon);
-      document.title = originalTitle;
     };
   }, []);
 
@@ -817,9 +778,6 @@ const LandingPage = () => {
       <div ref={tiendasRef}>
         {!loading && <TiendasSection tenants={tenants} />}
       </div>
-
-      {/* Video placeholder */}
-      <VideoSection />
 
       {/* Planes */}
       <div ref={planesRef}>

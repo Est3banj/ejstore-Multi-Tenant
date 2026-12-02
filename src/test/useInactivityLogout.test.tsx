@@ -142,7 +142,7 @@ describe('useInactivityLogout — timer de inactividad', () => {
     });
 
     expect(mockLogout).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('path')).toHaveTextContent('/?v=ej');
+    expect(screen.getByTestId('path')).toHaveTextContent('/tienda/ej');
   });
 
   it('logout por inactividad en ruta admin → navega a /login', async () => {

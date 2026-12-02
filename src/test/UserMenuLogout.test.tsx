@@ -100,7 +100,7 @@ describe('UserMenu logout → navigate al home (bug del screenshot)', () => {
     logoutBtn.click();
 
     await waitFor(() =>
-      expect(screen.getByTestId('path')).toHaveTextContent('/?v=ej')
+      expect(screen.getByTestId('path')).toHaveTextContent('/tienda/ej')
     );
     expect(mockLogout).toHaveBeenCalledTimes(1);
   });
