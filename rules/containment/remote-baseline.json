@@ -1,0 +1,20 @@
+{
+  "startedAt": "2026-12-01T03:51:18.128Z",
+  "finishedAt": "2026-12-01T03:51:19.328Z",
+  "project": "ejstore-web",
+  "releaseName": "projects/ejstore-web/releases/cloud.firestore",
+  "rulesetName": "projects/ejstore-web/rulesets/a6c1de22-ebfa-47ca-9e84-4b8f1f2000a4",
+  "releaseUpdateTime": "2026-10-31T13:00:43.651156Z",
+  "rulesetCreateTime": "2026-10-31T13:00:41.464975Z",
+  "file": "firestore.rules",
+  "bytes": 12623,
+  "sha256": "c24b7c5fb757eeba7ec67e22fc0c5e514332624ae608584a6261e99cc62e276c",
+  "exactFixtureMatch": true,
+  "releaseStableAcrossRead": true,
+  "methods": [
+    "GET release",
+    "GET ruleset",
+    "GET release"
+  ],
+  "rawRemoteSourcePersisted": false
+}

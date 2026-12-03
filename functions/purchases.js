@@ -2,6 +2,12 @@ const { createModuleLogger, setTenantContext, setUserContext } = require('./conf
 const { HttpsError } = require('./services/httpsError');
 const { processPurchase, processBulkPurchase } = require('./services/purchaseService');
 const { requireVerifiedClient } = require('./services/authVerification');
+const { requireCustomerActorTenant, assertTenantScope } = require('./services/customerMembership');
+const { validateIdempotencyKey } = require('./services/idempotencyService');
+
+function requireRequestKey(key) {
+  if (!validateIdempotencyKey(key).valid) throw new HttpsError('invalid-argument', 'Clave de idempotencia requerida', { code: 'IDEMPOTENCY_INVALID' });
+}
 
 const log = createModuleLogger('purchases');
 
@@ -25,6 +31,9 @@ async function processPurchaseHandler(data, context) {
     throw new HttpsError('invalid-argument', 'serviceId y tenantId son requeridos');
   }
 
+  assertTenantScope(context, await requireCustomerActorTenant(context), tenantId);
+  requireRequestKey(idempotencyKey);
+
   try {
     childLog.info('Processing purchase');
     const startTime = Date.now();
@@ -35,6 +44,7 @@ async function processPurchaseHandler(data, context) {
       customerId: uid,
       customerEmail: context.auth.token.email,
       idempotencyKey,
+      context,
     });
 
     const latencyMs = Date.now() - startTime;
@@ -62,11 +72,14 @@ async function processPurchaseHandler(data, context) {
         : `✅ Compra exitosa. ¡Disfrutá ${result.serviceName}!`,
     };
   } catch (error) {
+    if (error instanceof HttpsError) throw error;
     const errorMap = {
       'SERVICE_EXHAUSTED': { code: 'failed-precondition', msg: 'Servicio agotado, contacta al administrador' },
       'CUSTOMER_NOT_FOUND': { code: 'not-found', msg: 'Cliente no encontrado' },
       'PERMISSION_DENIED': { code: 'permission-denied', msg: 'No tiene acceso a este servicio' },
       'SERVICE_NOT_FOUND': { code: 'not-found', msg: 'Servicio no encontrado' },
+      'SERVICE_INACTIVE': { code: 'failed-precondition', msg: 'Servicio inactivo' },
+      'PRICE_INVALID': { code: 'failed-precondition', msg: 'Precio inválido' },
       'INSUFFICIENT_BALANCE': { code: 'failed-precondition', msg: 'Saldo insuficiente', details: { code: 'SALDO_INSUFICIENTE' } },
       'BALANCE_INVALID': { code: 'failed-precondition', msg: 'El saldo de la cuenta es inválido; contactá al soporte', details: { code: 'SALDO_INVALIDO' } },
       'DIAMOND_NOT_PURCHASABLE': { code: 'failed-precondition', msg: 'Este servicio no está disponible para esta compra', details: { code: 'DIAMOND_NOT_PURCHASABLE' } },
@@ -102,12 +115,16 @@ async function processBulkPurchaseHandler(data, context) {
     throw new HttpsError('invalid-argument', 'serviceId, tenantId y quantity son requeridos');
   }
 
+  assertTenantScope(context, tenantId);
+  requireRequestKey(idempotencyKey);
+
   try {
     childLog.info('Processing bulk purchase');
     const startTime = Date.now();
 
     const resellerDoc = await require('./config').db.collection('resellers').doc(uid).get();
     const resellerData = resellerDoc.data();
+    if (!resellerData) throw new Error('RESELLER_NOT_FOUND');
 
     const result = await processBulkPurchase({
       serviceId,
@@ -119,6 +136,7 @@ async function processBulkPurchaseHandler(data, context) {
       customerName,
       resellerCommissionPercent: resellerData.commissionPercent,
       idempotencyKey,
+      context,
     });
 
     const latencyMs = Date.now() - startTime;
@@ -148,6 +166,8 @@ async function processBulkPurchaseHandler(data, context) {
     if (error instanceof HttpsError) throw error;
     const errorMap = {
       'INVALID_QUANTITY': { code: 'invalid-argument', msg: 'La cantidad debe ser entre 1 y 50' },
+      'SERVICE_INACTIVE': { code: 'failed-precondition', msg: 'Servicio inactivo' },
+      'PRICE_INVALID': { code: 'failed-precondition', msg: 'Precio inválido' },
       'SERVICE_NOT_FOUND': { code: 'not-found', msg: 'Servicio no encontrado' },
       'PERMISSION_DENIED': { code: 'permission-denied', msg: 'No tiene acceso a este servicio' },
       'RESELLER_NOT_FOUND': { code: 'not-found', msg: 'Subdistribuidor no encontrado' },

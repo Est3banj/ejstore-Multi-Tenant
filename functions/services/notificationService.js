@@ -1,7 +1,7 @@
 const { sendTelegramAdminNotification, sendTelegramResellerNotification } = require('../telegram');
 const { sendEmail, buildPurchaseEmail } = require('../email');
 
-async function sendPurchaseNotifications({ tenantId, customerEmail, customerName, resellerId, resellerName, serviceName, credential, profileName, profilePin, price, newBalance, ticketCode, rules, hasCodeExtraction, purchaseId, quantity = 1, unitPrice = null }) {
+async function sendPurchaseNotifications({ tenantId, customerEmail, customerName, resellerId, resellerName, serviceName, credential, profileName, profilePin, price, newBalance, ticketCode, rules, quantity = 1, unitPrice = null }) {
   const promises = [];
 
   // Customer email

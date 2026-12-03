@@ -5,9 +5,10 @@ import { useAuthStore } from '../../store/authStore';
 import { extraerCodigo } from '../../services/marketplace';
 import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '../../services/firebase';
+import type { Purchase, ExtraerCodigoResponse } from '../../types/marketplace';
 
 interface CodigosProps {
-  purchases: any[];
+  purchases: Purchase[];
 }
 
 const CASOS = [
@@ -43,7 +44,7 @@ const Codigos = (_props: CodigosProps): JSX.Element => {
   const searchRef = useRef<HTMLDivElement>(null);
 
   // Result
-  const [codeResult, setCodeResult] = useState<any>(null);
+  const [codeResult, setCodeResult] = useState<ExtraerCodigoResponse | null>(null);
   const [extracting, setExtracting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState('Listo para consultar.');
@@ -154,8 +155,8 @@ const Codigos = (_props: CodigosProps): JSX.Element => {
           return prev - 1;
         });
       }, 1000);
-    } catch (err: any) {
-      setError(err.message || 'Error al extraer el código');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al extraer el código');
       setStatusMsg('Error al extraer el código.');
     } finally {
       setExtracting(false);

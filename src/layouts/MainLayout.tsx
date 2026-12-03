@@ -34,7 +34,7 @@ const MainLayout = (): JSX.Element => {
           element.scrollIntoView({ behavior: 'smooth' });
         }, 100);
       }
-    } else if (location.pathname === '/') {
+    } else if (/^\/tienda\/[^/]+\/?$/.test(location.pathname)) {
       window.scrollTo(0, 0);
     }
   }, [location]);
@@ -118,6 +118,7 @@ const MainLayout = (): JSX.Element => {
   }, [settings]);
 
   useEffect(() => {
+    const originalFavicon = document.querySelector("link[rel~='icon']")?.getAttribute('href') || '/ejstream.png';
     if (tenant) {
       if (tenant.logoUrl) {
         let favicon = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
@@ -129,10 +130,8 @@ const MainLayout = (): JSX.Element => {
         favicon.href = tenant.logoUrl;
       }
       
-      if (tenant.name) {
-        document.title = `${tenant.name} - Servicios Digitales`;
-      }
     }
+    return () => { document.querySelector("link[rel~='icon']")?.setAttribute('href', originalFavicon); };
   }, [tenant]);
 
   if (loading) {
@@ -157,7 +156,7 @@ const MainLayout = (): JSX.Element => {
                   setShowMarketingBanner(false);
                   setBannerDismissed(true);
                 }}
-                className="absolute top-2 right-2 text-white/40 hover:text-white"
+                className="absolute top-0 right-0 h-10 w-10 p-2 flex items-start justify-end text-white/40 hover:text-white"
               >
                 <X size={14} />
               </button>

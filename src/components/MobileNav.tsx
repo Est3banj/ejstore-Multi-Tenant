@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { withTenantParam } from '../utils/tenantUrl';
 import UserMenu from './UserMenu';
 
 interface MobileNavProps {
@@ -12,10 +13,10 @@ const MobileNav = ({ isOpen, onClose, onRecharge }: MobileNavProps) => {
   const { role } = useAuthStore();
   const location = useLocation();
 
-  const isActive = (path: string): boolean => location.pathname === path;
+  const isActive = (path: string): boolean => location.pathname === withTenantParam(path).split(/[?#]/)[0];
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string | null): void => {
-    if (location.pathname === '/') {
+    if (isActive('/')) {
       e.preventDefault();
       if (targetId) {
         const element = document.getElementById(targetId);
@@ -34,7 +35,7 @@ const MobileNav = ({ isOpen, onClose, onRecharge }: MobileNavProps) => {
   return (
     <div className="md:hidden mt-4 space-y-2">
       <Link
-        to="/"
+        to={withTenantParam('/')}
         onClick={(e) => handleNavClick(e, null)}
         className={`block px-4 py-2 rounded-lg ${
           isActive('/') && !location.hash
@@ -45,14 +46,14 @@ const MobileNav = ({ isOpen, onClose, onRecharge }: MobileNavProps) => {
         Inicio
       </Link>
       <Link
-        to="/#categorias"
+        to={withTenantParam('/#categorias')}
         onClick={(e) => handleNavClick(e, 'categorias')}
         className="block px-4 py-2 rounded-lg text-white/80 hover:text-white hover:bg-white/5"
       >
         Categorías
       </Link>
       <Link
-        to="/#servicios"
+        to={withTenantParam('/#servicios')}
         onClick={(e) => handleNavClick(e, 'servicios')}
         className="block px-4 py-2 rounded-lg text-white/80 hover:text-white hover:bg-white/5"
       >

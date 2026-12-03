@@ -24,6 +24,8 @@ const SPEC_ROUTES = [
   { name: 'createAccountWithProfiles', auth: 'bearer' },
   { name: 'updateTicketCredentials', auth: 'bearer' },
   { name: 'adminUpdateTicket', auth: 'bearer' },
+  { name: 'createTicket', auth: 'bearer' },
+  { name: 'closeTicket', auth: 'bearer' },
   { name: 'loadCustomerBalance', auth: 'bearer' },
   { name: 'createReseller', auth: 'bearer' },
   { name: 'loadResellerBalance', auth: 'bearer' },
@@ -80,11 +82,11 @@ describe('registry estructura', () => {
     }
   });
 
-  it('registry contiene exactamente 52 rutas callable (incluye creación privada de links)', () => {
+  it('registry contiene exactamente 54 rutas (incluye escrituras de tickets)', () => {
     const registryNames = Object.keys(FN_REGISTRY).sort();
     const specNames = SPEC_ROUTES.map((r) => r.name).sort();
     expect(registryNames).toEqual(specNames);
-    expect(SPEC_ROUTES).toHaveLength(52);
+    expect(SPEC_ROUTES).toHaveLength(54);
   });
 
   it('auth-class de cada ruta coincide con la tabla del spec', () => {

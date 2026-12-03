@@ -8,12 +8,12 @@ set -e
 echo "🔥 Iniciando Firebase Emulators..."
 echo "   Auth:      localhost:9099"
 echo "   Firestore: localhost:8080"
-echo "   Functions: localhost:5001"
+echo "   API:       iniciar aparte con npm run dev:api"
 echo "   UI:        http://localhost:4000"
 echo ""
 
 # Iniciar emuladores en background
-firebase emulators:start --project=ejstore-web &
+firebase emulators:start --only firestore,auth --project=ejstore-web &
 EMULATOR_PID=$!
 
 # Esperar a que los emuladores estén listos

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
+import type { LucideIcon } from 'lucide-react';
 import { useEffectiveTenantId } from '../../store';
 import { saveEmailConfig, getEmailConfig, testEmailConnection, checkEmailStatus } from '../../services/marketplace';
 import {
@@ -23,7 +24,7 @@ const ImapForm = ({
   tenantId,
 }: {
   title: string;
-  icon: any;
+  icon: LucideIcon;
   iconColor: string;
   docId: string;
   infoText: string;
@@ -34,7 +35,7 @@ const ImapForm = ({
   const [host, setHost] = useState(DEFAULT_HOST);
   const [port, setPort] = useState(DEFAULT_PORT);
   const [showPassword, setShowPassword] = useState(false);
-  const [_loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [hasExisting, setHasExisting] = useState(false);
@@ -57,7 +58,7 @@ const ImapForm = ({
           // Verificamos conexión usando la contraseña guardada en Firestore
           setConnectionStatus('checking');
           try {
-            const status = await checkEmailStatus(tenantId, docId);
+const status = await checkEmailStatus(tenantId, docId);
             setConnectionStatus(status.connected ? 'connected' : 'disconnected');
           } catch {
             setConnectionStatus('disconnected');
@@ -78,8 +79,8 @@ const ImapForm = ({
       setSaveResult({ success: true, message: 'Configuración guardada' });
       setHasExisting(true);
       setChanged(false);
-    } catch (err: any) {
-      setSaveResult({ success: false, message: err.message || 'Error al guardar' });
+    } catch (err) {
+      setSaveResult({ success: false, message: err instanceof Error ? err.message : 'Error al guardar' });
     } finally { setSaving(false); }
   };
 
@@ -92,8 +93,8 @@ const ImapForm = ({
       const result = await testEmailConnection({ email: email.trim(), password: password.trim(), host: host.trim(), port });
       setTestResult(result);
       setConnectionStatus(result.success ? 'connected' : 'disconnected');
-    } catch (err: any) {
-      setTestResult({ success: false, message: err.message || 'Error al probar' });
+    } catch (err) {
+      setTestResult({ success: false, message: err instanceof Error ? err.message : 'Error al probar' });
       setConnectionStatus('disconnected');
     } finally { setTesting(false); }
   };
@@ -184,7 +185,7 @@ const ImapForm = ({
           className="flex items-center gap-2 px-5 py-2.5 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
           {testing ? <><Loader2 size={14} className="animate-spin" /> Probando...</> : 'Probar conexión'}
         </button>
-        <button onClick={handleSave} disabled={saving || !changed || !email || !host}
+        <button onClick={handleSave} disabled={saving || !changed || !email || !password || !host || !port}
           className="flex items-center gap-2 px-6 py-2.5 bg-primary-600 hover:bg-primary-500 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 ml-auto">
           {saving ? <><Loader2 size={14} className="animate-spin" /> Guardando...</> : 'Guardar configuración'}
         </button>

@@ -31,7 +31,12 @@ test('historical commits fail root install contract; selected source tree satisf
     try { return readFileSync(resolve(root, name), 'utf8'); } catch { return null; }
   }, '.');
   assert.equal(report.sourceGate, 'PASS', JSON.stringify(report.errors));
-  assert.equal(report.sourceCount, 48);
+  // The reviewed server-writer/membership closure adds three real dependencies
+  // to the historical API48: ticket writer, authority and recoverable delivery.
+  for (const name of ['functions/tickets.js', 'functions/services/customerMembership.js', 'functions/services/notificationDelivery.js']) {
+    assert.ok(report.sources.includes(name), name);
+  }
+  assert.equal(report.sourceCount, 51);
 });
 
 function tree() {
@@ -82,7 +87,9 @@ test('root lock mismatch, nested ESM boundary and root dependency omission fail'
 });
 
 test('CLI rejects extra flags and invalid refs; inspection leaves Git index and HEAD intact', () => {
-  const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  // An in-progress integration can stage the entire reviewed source history.
+  // Preserve exact before/after comparison without the default 1 MiB truncation.
+  const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const before = [git(['rev-parse', 'HEAD']), git(['diff', '--cached', '--binary'])];
   assert.equal(spawnSync(process.execPath, [cli, '--ref', 'HEAD', '--root-directory', '.', '--deploy'], { cwd: root }).status, 1);
   assert.equal(run('--bad-ref').status, 1);

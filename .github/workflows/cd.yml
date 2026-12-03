@@ -1,0 +1,15 @@
+name: CD (release disabled)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-blocked:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - name: Explain release prerequisites
+        run: printf '%s\n' 'Release disabled. See docs/delivery-closure.md for the API Vercel + SPA Hosting unit, gates and explicit authorization required.'

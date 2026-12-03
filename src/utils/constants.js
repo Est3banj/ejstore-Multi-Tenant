@@ -20,3 +20,8 @@ export const PLANS = [
   { id: '6', name: '6 Meses', months: 6 },
   { id: '12', name: '12 Meses', months: 12 }
 ];
+
+// Cierre de sesión por inactividad (customer + admin, un solo valor).
+// 30 min es holgado para catálogo/compras; el panel admin podría bajarlo a
+// 15 min si se quiere más restricción (es un solo número para cambiar).
+export const INACTIVITY_LIMIT_MS = 30 * 60 * 1000;

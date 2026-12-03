@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useAuthStore } from '../store/authStore';
+import { usePublicServiceStore } from '../store/tenantStore';
 import { getServiceById } from '../services/firestore';
 import { getAvailableServiceStock, processPurchase, createDiamondOrder } from '../services/marketplace';
 import { customCallable } from '../services/apiClient';
@@ -31,9 +32,11 @@ const FF_VERIFY_IDLE = { status: 'idle', nickname: '', level: null };
 const Product = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { key: locationKey, pathname } = useLocation();
   const { settings, tenant } = useApp();
   const [service, setService] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [serviceError, setServiceError] = useState(false);
   const [stock, setStock] = useState(null);
   const [stockError, setStockError] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState(null);
@@ -57,9 +60,11 @@ const Product = () => {
 
   useEffect(() => {
     let active = true;
+    const seo = usePublicServiceStore.getState().begin(locationKey, pathname, tenant?.id || '');
     setStock(null);
     setStockError(false);
     setService(null);
+    setServiceError(false);
     setLoading(true);
     const loadService = async () => {
       if (!tenant?.id) {
@@ -71,6 +76,7 @@ const Product = () => {
         const serviceData = await getServiceById(id, tenant.id);
         if (!active) return;
         setService(serviceData);
+        seo.settle(serviceData ? 'ready' : 'missing');
         if (serviceData) {
           if (serviceData.serviceType === 'diamond') {
             // Los diamantes son bienes digitales puntuales: sin planes ni stock.
@@ -97,6 +103,9 @@ const Product = () => {
         }
         } // ← cierra if(serviceData)
       } catch (error) {
+        if (!active) return;
+        setServiceError(true);
+        seo.settle('error');
         console.error('Error loading service:', error);
       } finally {
         if (active) setLoading(false);
@@ -106,8 +115,8 @@ const Product = () => {
     if (id && tenant?.id) {
       loadService();
     }
-    return () => { active = false; };
-  }, [id, tenant?.id]);
+    return () => { active = false; seo.release(); };
+  }, [id, tenant?.id, locationKey, pathname]);
 
   // Aplicar colores dinámicos del tenant a los botones
   useEffect(() => {
@@ -305,7 +314,7 @@ const Product = () => {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
-          <p className="text-white/70 text-xl mb-4">Servicio no encontrado</p>
+          <p className="text-white/70 text-xl mb-4">{serviceError ? 'No pudimos cargar el servicio. Intentá de nuevo más tarde.' : 'Servicio no encontrado'}</p>
           <button onClick={() => navigate(withTenantParam('/'))} className="btn-primary">
             Volver al inicio
           </button>

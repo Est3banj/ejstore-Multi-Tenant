@@ -5,10 +5,10 @@ import { createHash } from 'node:crypto';
 import { builtinModules, createRequire } from 'node:module';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readBaseline } from './baseline.mjs';
+import { readTicketRules } from './ticket-policy.mjs';
 
 assert.deepEqual(process.argv.slice(2), ['--dry-run']);
-await readBaseline();
+await readTicketRules();
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const files = new Map();
@@ -65,6 +65,8 @@ const mainPath = main?.startsWith('/assets/') ? resolve(root, `dist${main}`) : n
 const js = mainPath && existsSync(mainPath) ? readFileSync(mainPath, 'utf8') : '';
 console.log(JSON.stringify({
   mode: 'READ ONLY / SOURCE DELIVERY MANIFEST / NOT A DEPLOYABLE BUILD',
+  sourceScope: 'CURRENT_WORKING_TREE_NOT_PUBLISHED',
+  releaseReady: false, contractReady: false,
   runtime: { active: process.version, required: '22', node22Verified: process.versions.node.split('.')[0] === '22' },
   entry: 'api.cjs', sourceCount: files.size, sourceManifestSha256: hash(JSON.stringify(sources)),
   sources,

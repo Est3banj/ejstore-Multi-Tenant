@@ -7,7 +7,7 @@ import { useTenantStore } from '../../store/tenantStore';
 import { createTicket } from '../../services/marketplace';
 import { uploadImage } from '../../services/storage';
 import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
-import { adminDb } from '../../services/firebase';
+import { db } from '../../services/firebase';
 
 interface BulkPurchase {
   id: string;         // purchase doc ID
@@ -29,10 +29,10 @@ const DOMINIOS = [
 ];
 
 const ResellerReportar = (): JSX.Element => {
-  const { adminUser, userTenantId } = useAuthStore();
+  const { user, userTenantId } = useAuthStore();
   const { tenant } = useTenantStore();
   const tenantId = tenant?.id || userTenantId;
-  const uid = adminUser?.uid || '';
+  const uid = user?.uid || '';
   const [searchParams] = useSearchParams();
 
   // Si viene desde MisClientes, pre-cargar datos
@@ -67,7 +67,7 @@ const ResellerReportar = (): JSX.Element => {
       if (!uid) return;
       try {
         const q = query(
-          collection(adminDb, 'purchases'),
+          collection(db, 'purchases'),
           where('customerId', '==', uid),
           where('type', '==', 'bulk'),
           orderBy('createdAt', 'desc'),
@@ -105,7 +105,7 @@ const ResellerReportar = (): JSX.Element => {
       setSearchingEmail(true);
       try {
         const q = query(
-          collection(adminDb, 'purchases'),
+          collection(db, 'purchases'),
           where('resellerId', '==', uid),
           orderBy('createdAt', 'desc'),
           limit(100)
@@ -154,7 +154,7 @@ const ResellerReportar = (): JSX.Element => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminUser || !tenantId) return;
+    if (!user || !tenantId) return;
 
     const emailFinal = selectedEmail || searchEmail.trim();
     if (!emailFinal || !selectedPurchaseId.trim() || !subject || !description) {
@@ -180,7 +180,7 @@ const ResellerReportar = (): JSX.Element => {
       await createTicket({
         tenantId,
         userId: uid,
-        userEmail: adminUser?.email || '',
+        userEmail: user?.email || '',
         userType: 'reseller',
         serviceId,
         serviceName: serviceName || purchases.find((p) => p.serviceId === serviceId)?.serviceName || '',

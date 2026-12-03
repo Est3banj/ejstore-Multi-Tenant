@@ -8,13 +8,13 @@ interface ResellerProtectedRouteProps {
 }
 
 const ResellerProtectedRoute = ({ children }: ResellerProtectedRouteProps): JSX.Element => {
-  const { adminUser, role, loading, initialized } = useAuthStore();
+  const { user, role, loading, initialized } = useAuthStore();
 
   if (!initialized || loading) {
     return <Loader />;
   }
 
-  if (!adminUser || role !== 'reseller') {
+  if (!user || role !== 'reseller') {
     return <Navigate to="/login" replace />;
   }
 

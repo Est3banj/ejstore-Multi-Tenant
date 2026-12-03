@@ -13,7 +13,8 @@ import {
   Timestamp,
   type Firestore
 } from 'firebase/firestore';
-import { db, adminDb } from './firebase';
+import { db } from './firebase';
+import { customCallable } from './apiClient';
 import type { Service, Banner, Settings, Tenant } from '../types';
 
 // Helper para convertir timestamp de Firestore a Date
@@ -204,37 +205,6 @@ export const deleteService = async (id: string, _tenantId: string, _db?: Firesto
     await deleteDoc(docRef);
   } catch (error) {
     console.error('Error deleting service:', error);
-    throw error;
-  }
-};
-
-export const getTerms = async (tenantId: string, _db?: Firestore): Promise<string> => {
-  const dbInstance = _db || db;
-  if (!tenantId) throw new Error('tenantId required');
-  try {
-    const docRef = doc(dbInstance, 'tenants', tenantId);
-    const docSnap = await getDoc(docRef);
-    if (docSnap.exists()) {
-      return docSnap.data().terms || '';
-    }
-    return '';
-  } catch (error) {
-    console.error('Error getting terms:', error);
-    return '';
-  }
-};
-
-export const updateTerms = async (tenantId: string, content: string, _db?: Firestore): Promise<void> => {
-  const dbInstance = _db || db;
-  if (!tenantId) throw new Error('tenantId required');
-  try {
-    const docRef = doc(dbInstance, 'tenants', tenantId);
-    await updateDoc(docRef, {
-      terms: content,
-      termsUpdatedAt: serverTimestamp()
-    });
-  } catch (error) {
-    console.error('Error updating terms:', error);
     throw error;
   }
 };
@@ -431,7 +401,7 @@ export const updateSettings = async (tenantId: string, settings: SettingsInput, 
 export const updateTenant = async (tenantId: string, data: Partial<Tenant>): Promise<void> => {
   if (!tenantId) throw new Error('tenantId required');
   try {
-    const docRef = doc(adminDb, 'tenants', tenantId);
+    const docRef = doc(db, 'tenants', tenantId);
     await setDoc(docRef, {
       ...data,
       updatedAt: serverTimestamp()
@@ -445,14 +415,16 @@ export const updateTenant = async (tenantId: string, data: Partial<Tenant>): Pro
 // === RECARGAS ===
 import type { Recharge } from '../types';
 
-export const createRechargeRequest = async (recharge: Omit<Recharge, 'id' | 'createdAt' | 'status'>): Promise<string> => {
+export const createRechargeRequest = async (recharge: Omit<Recharge, 'id' | 'createdAt' | 'status'> & { idempotencyKey?: string }): Promise<string> => {
   try {
-    const docRef = await addDoc(collection(adminDb, 'recharges'), {
-      ...recharge,
-      status: 'pending',
-      createdAt: serverTimestamp()
+    const result = await customCallable<{ rechargeId: string }>('createRechargeRequest', {
+      amount: recharge.amount,
+      customerName: recharge.customerName,
+      customerPhone: recharge.customerPhone,
+      tenantId: recharge.tenantId,
+      idempotencyKey: recharge.idempotencyKey,
     });
-    return docRef.id;
+    return result.data.rechargeId;
   } catch (error) {
     console.error('Error creating recharge request:', error);
     throw error;
@@ -463,7 +435,7 @@ export const getRecharges = async (tenantId: string): Promise<Recharge[]> => {
   if (!tenantId) throw new Error('tenantId required');
   try {
     const q = query(
-      collection(adminDb, 'recharges'),
+      collection(db, 'recharges'),
       where('tenantId', '==', tenantId)
     );
     const snapshot = await getDocs(q);
@@ -478,28 +450,19 @@ export const getRecharges = async (tenantId: string): Promise<Recharge[]> => {
   }
 };
 
-export const approveRecharge = async (rechargeId: string, adminId: string): Promise<void> => {
+export const approveRecharge = async (rechargeId: string, _adminId: string): Promise<void> => {
   try {
-    const docRef = doc(adminDb, 'recharges', rechargeId);
-    await updateDoc(docRef, {
-      status: 'approved',
-      processedAt: serverTimestamp(),
-      processedBy: adminId
-    });
+    await customCallable('processRecharge', { rechargeId, action: 'approve' });
   } catch (error) {
     console.error('Error approving recharge:', error);
     throw error;
   }
 };
 
-export const rejectRecharge = async (rechargeId: string, adminId: string, reason?: string): Promise<void> => {
+export const rejectRecharge = async (rechargeId: string, _adminId: string, reason?: string): Promise<void> => {
   try {
-    const docRef = doc(adminDb, 'recharges', rechargeId);
-    await updateDoc(docRef, {
-      status: 'rejected',
-      processedAt: serverTimestamp(),
-      processedBy: adminId,
-      rejectionReason: reason || 'Rechazado por el administrador'
+    await customCallable('processRecharge', {
+      rechargeId, action: 'reject', reason: reason || 'Rechazado por el administrador',
     });
   } catch (error) {
     console.error('Error rejecting recharge:', error);
@@ -527,7 +490,7 @@ export interface RouletteConfigData {
 export const getRouletteConfig = async (tenantId: string): Promise<RouletteConfigData | null> => {
   if (!tenantId) return null;
   try {
-    const docRef = doc(adminDb, 'rouletteConfig', tenantId);
+    const docRef = doc(db, 'rouletteConfig', tenantId);
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
       const data = docSnap.data();
@@ -550,7 +513,7 @@ export const getRouletteConfig = async (tenantId: string): Promise<RouletteConfi
 export const saveRouletteConfig = async (config: Omit<RouletteConfigData, 'updatedAt'>): Promise<void> => {
   if (!config.tenantId) throw new Error('tenantId required');
   try {
-    const docRef = doc(adminDb, 'rouletteConfig', config.tenantId);
+    const docRef = doc(db, 'rouletteConfig', config.tenantId);
     await setDoc(docRef, {
       ...config,
       updatedAt: serverTimestamp()

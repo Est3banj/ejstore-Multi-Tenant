@@ -11,7 +11,7 @@ import {
   limit,
   getDocs,
 } from 'firebase/firestore';
-import { adminDb } from '../../services/firebase';
+import { db } from '../../services/firebase';
 import {
   Wallet,
   ShoppingCart,
@@ -56,8 +56,8 @@ interface AccountInfo {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const ResellerDashboard = (): JSX.Element => {
-  const { adminUser } = useAuthStore();
-  const uid = adminUser?.uid || '';
+  const { user } = useAuthStore();
+  const uid = user?.uid || '';
   const [balance, setBalance] = useState(0);
   const [resellerName, setResellerName] = useState('');
   const [purchases, setPurchases] = useState<PurchaseData[]>([]);
@@ -76,7 +76,7 @@ const ResellerDashboard = (): JSX.Element => {
         }
 
         const q = query(
-          collection(adminDb, 'purchases'),
+          collection(db, 'purchases'),
           where('customerId', '==', uid),
           where('type', '==', 'bulk'),
           orderBy('createdAt', 'desc'),
@@ -242,14 +242,15 @@ const ResellerDashboard = (): JSX.Element => {
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         {statsCards.map((stat, index) => {
           const Icon = stat.icon;
-          const hasAction = !!(stat as any).action;
+          const action = 'action' in stat ? stat.action : undefined;
+          const hasAction = !!action;
           return (
             <motion.div
               key={stat.title}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.05 }}
-              onClick={(stat as any).action}
+              onClick={action}
               className={
                 hasAction
                   ? 'rounded-xl p-4 border-2 border-dashed border-sky-500/40 bg-gray-800/50 cursor-pointer hover:border-sky-500/70 hover:bg-gray-800/70 transition-all'
@@ -480,7 +481,7 @@ const ResellerDashboard = (): JSX.Element => {
       {/* Modal de recarga — mismo flujo que la página de usuario final */}
       <AnimatePresence>
         {showRecharge && (
-          <RechargeModal panel onClose={() => setShowRecharge(false)} />
+          <RechargeModal onClose={() => setShowRecharge(false)} />
         )}
       </AnimatePresence>
     </div>

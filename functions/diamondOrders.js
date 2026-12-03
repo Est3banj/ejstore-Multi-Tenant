@@ -8,9 +8,10 @@ const {
   buildDiamondOrderRejectedEmail,
 } = require('./email');
 const { sendTelegramAdminNotification } = require('./telegram');
-const { withIdempotency, validateIdempotencyKey } = require('./services/idempotencyService');
+const { financialRequest, validateIdempotencyKey } = require('./services/idempotencyService');
 const { requireVerifiedClient } = require('./services/authVerification');
 const { FF_ID_REGEX } = require('./services/freefire');
+const { requireCustomerActorTenant, assertTenantScope } = require('./services/customerMembership');
 
 const log = createModuleLogger('diamondOrders');
 
@@ -96,14 +97,19 @@ async function createDiamondOrder(data, context) {
 
   setTenantContext(tenantId);
 
+  assertTenantScope(context, await requireCustomerActorTenant(context), tenantId);
+
   const orderRef = db.collection('diamondOrders').doc(`${tenantId}_${idempotencyKey}`);
   const customerRef = db.collection('customers').doc(uid);
   const serviceRef = db.collection('services').doc(serviceId);
 
   let txResult;
   try {
-    txResult = await withIdempotency(idempotencyKey, tenantId, () =>
-      db.runTransaction(async (transaction) => {
+    const receipt = financialRequest(idempotencyKey, tenantId, uid, 'diamond_purchase', [serviceId, uid, freeFireId]);
+    txResult = await db.runTransaction(async (transaction) => {
+        assertTenantScope(context, await requireCustomerActorTenant(context, transaction), tenantId);
+        const replay = await receipt.read(transaction);
+        if (replay) return replay;
         // Todas las lecturas ANTES de cualquier escritura (regla de Firestore tx).
         const [serviceSnap, customerSnap, existingSnap] = await Promise.all([
           transaction.get(serviceRef),
@@ -142,19 +148,10 @@ async function createDiamondOrder(data, context) {
           throw new HttpsError('permission-denied', 'No tenés acceso a esta cuenta', { code: 'NO_AUTORIZADO' });
         }
 
-        // Defensa en profundidad (design:DD7): doc-ID determinista — si ya
-        // existe (retry post-commit con la Redis key liberada) NO se descuenta.
+        // An order without its atomic bound receipt cannot prove the complete
+        // original request/result. Preserve history and require reconciliation.
         if (existingSnap.exists) {
-          const existing = existingSnap.data();
-          childLog.info({ orderId: orderRef.id }, 'Order doc already exists: returning without deduction');
-          const rawBalance = customer.balance ?? 0;
-          return {
-            created: false,
-            orderId: orderRef.id,
-            status: existing.status || 'pending',
-            price: existing.price ?? price,
-            newBalance: typeof rawBalance === 'number' && Number.isFinite(rawBalance) ? rawBalance : 0,
-          };
+          throw new HttpsError('failed-precondition', 'Pedido histórico requiere revisión', { code: 'IDEMPOTENCY_LEGACY_UNVERIFIABLE' });
         }
 
         const rawBalance = customer.balance ?? 0;
@@ -195,7 +192,7 @@ async function createDiamondOrder(data, context) {
           createdAt: now,
         });
 
-        return {
+        const committed = {
           created: true,
           orderId: orderRef.id,
           status: 'pending',
@@ -203,8 +200,9 @@ async function createDiamondOrder(data, context) {
           serviceName,
           newBalance: rawBalance - price,
         };
-      })
-    );
+        receipt.write(transaction, committed);
+        return committed;
+      });
   } catch (err) {
     if (err instanceof HttpsError) throw err;
     const message = String(err && err.message);

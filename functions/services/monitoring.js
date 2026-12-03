@@ -198,7 +198,7 @@ async function registerAllMetricDescriptors() {
 }
 
 function createTimeSeries(metricType, labels, value, timestamp = new Date()) {
-  const client = getClient();
+  getClient();
 
   const interval = {
     endTime: {

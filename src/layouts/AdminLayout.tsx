@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
-import { adminLogout } from '../services/auth';
-import { Menu, X, LayoutDashboard, Package, Image, FileText, Settings, LogOut, LucideIcon, Gift, Wallet, Users, Store, Ticket, Mail, UserCheck } from 'lucide-react';
+import { Menu, X, LayoutDashboard, Package, Image, Settings, LogOut, LucideIcon, Gift, Wallet, Users, Store, Ticket, Mail, UserCheck, Gem } from 'lucide-react';
 import MeshBackground from '../components/MeshBackground';
+import SmtpWarningBanner from '../components/SmtpWarningBanner';
 
 interface MenuItem {
   path: string;
@@ -12,7 +12,7 @@ interface MenuItem {
 }
 
 const AdminLayout = (): JSX.Element => {
-  const { adminUser, role } = useAuthStore();
+  const { user, role, isAdmin, logout: authLogout } = useAuthStore();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -20,7 +20,7 @@ const AdminLayout = (): JSX.Element => {
 
   const handleLogout = async (): Promise<void> => {
     try {
-      await adminLogout();
+      await authLogout();
       navigate('/login');
     } catch (error) {
       console.error('Error logging out:', error);
@@ -39,10 +39,10 @@ const AdminLayout = (): JSX.Element => {
     { path: '/admin/banners', label: 'Banners', icon: Image },
     { path: '/admin/roulette', label: 'Ruleta', icon: Gift },
     { path: '/admin/recargas', label: 'Recargas', icon: Wallet },
+    { path: '/admin/pedidos', label: 'Pedidos', icon: Gem },
     { path: '/admin/tickets', label: 'Tickets', icon: Ticket },
     { path: '/admin/resellers', label: 'Subdistribuidores', icon: Users },
     { path: '/admin/email-config', label: 'Correo Madre', icon: Mail },
-    { path: '/admin/terms', label: 'Términos', icon: FileText },
     { path: '/admin/settings', label: 'Configuración', icon: Settings }
   ];
 
@@ -53,7 +53,7 @@ const AdminLayout = (): JSX.Element => {
 
   const isSuperadmin = role === 'superadmin';
 
-  if (!adminUser) {
+  if (!user || !isAdmin) {
     return <></>;
   }
 
@@ -93,7 +93,7 @@ const AdminLayout = (): JSX.Element => {
       >
         <div className="p-6 border-b border-white/10 flex-shrink-0">
           <h2 className="text-2xl font-bold gradient-text">Panel Admin</h2>
-          <p className="text-white/50 text-sm mt-1 truncate">{adminUser.email}</p>
+          <p className="text-white/50 text-sm mt-1 truncate">{user.email}</p>
         </div>
 
         <nav className="flex-1 overflow-y-auto p-4 space-y-1">
@@ -160,6 +160,7 @@ const AdminLayout = (): JSX.Element => {
         className="flex-1 min-h-screen overflow-y-auto pointer-events-auto"
       >
         <div className="md:pt-0 pt-16">
+          <SmtpWarningBanner />
           <Outlet />
         </div>
       </main>

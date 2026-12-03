@@ -8,14 +8,14 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute = ({ children }: ProtectedRouteProps): JSX.Element => {
-  const { adminUser, isAdmin, loading, initialized } = useAuthStore();
+  const { user, isAdmin, loading, initialized } = useAuthStore();
 
   if (!initialized || loading) {
     return <Loader />;
   }
 
-  // Solo permitir acceso si es admin (tiene tenantId en la colección users)
-  if (!adminUser || !isAdmin) {
+  // Solo permitir acceso si es admin (tiene rol admin/superadmin en custom claims)
+  if (!user || !isAdmin) {
     return <Navigate to="/login" replace />;
   }
 

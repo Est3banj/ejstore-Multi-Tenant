@@ -79,17 +79,22 @@ const BannerSlider = (): JSX.Element | null => {
             <ChevronRight size={24} className="text-white" />
           </button>
 
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex space-x-2">
+          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 flex space-x-2">
             {banners.map((_, index) => (
               <button
                 key={index}
                 onClick={() => setCurrentIndex(index)}
-                className={`h-2 rounded-full transition-all ${
-                  index === currentIndex
-                    ? 'w-8 bg-primary-500'
-                    : 'w-2 bg-white/50'
-                }`}
-              />
+                aria-label={`Ir al banner ${index + 1}`}
+                className="h-10 w-10 flex items-center justify-center"
+              >
+                <span
+                  className={`block h-2 rounded-full transition-all ${
+                    index === currentIndex
+                      ? 'w-8 bg-primary-500'
+                      : 'w-2 bg-white/50'
+                  }`}
+                />
+              </button>
             ))}
           </div>
         </>

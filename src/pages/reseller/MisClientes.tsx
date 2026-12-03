@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuthStore } from "../../store/authStore";
@@ -10,7 +10,7 @@ import {
   limit,
   getDocs,
 } from "firebase/firestore";
-import { adminDb } from "../../services/firebase";
+import { db } from "../../services/firebase";
 import { customAdminCallable } from "../../services/apiClient";
 import {
   ShoppingBag,
@@ -103,8 +103,8 @@ const buildTemplate = (serviceName: string, row: AccountRow): string => {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const MisClientes = (): JSX.Element => {
-  const { adminUser } = useAuthStore();
-  const uid = adminUser?.uid || "";
+  const { user } = useAuthStore();
+  const uid = user?.uid || "";
   const navigate = useNavigate();
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -146,7 +146,7 @@ const MisClientes = (): JSX.Element => {
   }, [rows, search]);
 
   // ─── Cargar datos ───────────────────────────────────────────────────────
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!uid) return;
 
     let purchases: Purchase[] = [];
@@ -225,12 +225,10 @@ const MisClientes = (): JSX.Element => {
 
     setRows(allRows);
     setLoading(false);
-  };
-
-  const loadPurchases = async (): Promise<Purchase[]> => {
+    async function loadPurchases(): Promise<Purchase[]> {
     try {
       const purchasesQuery = query(
-        collection(adminDb, "purchases"),
+        collection(db, "purchases"),
         where("customerId", "==", uid),
         orderBy("createdAt", "desc"),
         limit(50),
@@ -257,7 +255,7 @@ const MisClientes = (): JSX.Element => {
       });
     } catch {
       const fallbackQuery = query(
-        collection(adminDb, "purchases"),
+        collection(db, "purchases"),
         where("customerId", "==", uid),
       );
       const snapshot = await getDocs(fallbackQuery);
@@ -281,11 +279,12 @@ const MisClientes = (): JSX.Element => {
         };
       });
     }
-  };
+    }
+  }, [uid]);
 
   useEffect(() => {
     if (uid) loadData();
-  }, [uid]);
+  }, [uid, loadData]);
 
   // ─── Generar Ticket (crea link público) ────────────────────────────────
   const handleGenerateTicket = async (row: AccountRow) => {
@@ -442,7 +441,7 @@ const MisClientes = (): JSX.Element => {
                       colSpan={12}
                       className="px-3 py-8 text-center text-gray-500"
                     >
-                      No hay resultados para "{search}"
+                      No hay resultados para &quot;{search}&quot;
                     </td>
                   </tr>
                 ) : (

@@ -1,6 +1,6 @@
 import type { WompiFeeQuote } from '../types/wompi';
+import { formatWompiAmount } from '../types/wompi';
 export type { WompiFeeQuote } from '../types/wompi';
-export const formatWompiAmount = (amount: number) => `$${amount.toLocaleString('es-CO')} COP`;
 
 export function WompiAmounts({ amount, feeQuote, status, environment, label = 'Detalle de importes Wompi' }: {
   amount: number; feeQuote?: WompiFeeQuote; status?: string; environment?: string | null; label?: string;

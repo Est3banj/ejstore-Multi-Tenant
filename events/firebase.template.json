@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "source": ".",
+    "runtime": "nodejs22",
+    "ignore": ["node_modules", ".git", "home", "*.log", "*-evidence.json", "boot.cjs"]
+  }
+}

@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { getTickets, updateTicketCredentials, adminUpdateTicket } from '../../services/marketplace';
 import { doc, getDoc, query, collection, where, getDocs } from 'firebase/firestore';
-import { adminDb as db } from '../../services/firebase';
+import { db } from '../../services/firebase';
 import type { Ticket } from '../../types/marketplace';
 import { Ticket as TicketIcon, HelpCircle, CheckCircle, Loader, Eye, EyeOff, X, Save, Search } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -23,7 +23,7 @@ const STATUS_BADGES: Record<string, { className: string; label: string }> = {
 };
 
 const AdminTickets = (): JSX.Element => {
-  const { userTenantId, role: _role } = useAuthStore();
+  const { userTenantId } = useAuthStore();
   const tenantId = userTenantId;
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -40,11 +40,7 @@ const AdminTickets = (): JSX.Element => {
   const [showPassword, setShowPassword] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  useEffect(() => {
-    if (tenantId) loadTickets();
-  }, [tenantId]);
-
-  const loadTickets = async () => {
+  const loadTickets = useCallback(async () => {
     if (!tenantId) return;
     setLoading(true);
     try {
@@ -55,7 +51,11 @@ const AdminTickets = (): JSX.Element => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (tenantId) loadTickets();
+  }, [tenantId, loadTickets]);
 
   const filteredTickets = (activeTab === 'todos'
     ? tickets
@@ -96,7 +96,7 @@ const AdminTickets = (): JSX.Element => {
 
           // Bulk (subdistribuidor): profiles[] con credenciales
           const profiles = data.profiles || [];
-          let profile = profiles[ticket.accountIndex];
+          const profile = profiles[ticket.accountIndex];
           if (profile?.credential) {
             setNewEmail(profile.credential.email || '');
             setNewPassword(profile.credential.password || '');

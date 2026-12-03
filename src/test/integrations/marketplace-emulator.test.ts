@@ -21,10 +21,10 @@ vi.mock('firebase/functions', () => ({
 }));
 
 vi.mock('../../services/firebase', () => ({
-  db: {} as any,
-  adminDb: {} as any,
-  functions: {} as any,
-  adminFunctions: {} as any,
+  db: {},
+  adminDb: {},
+  functions: {},
+  adminFunctions: {},
 }));
 
 describe('Firestore Services', () => {

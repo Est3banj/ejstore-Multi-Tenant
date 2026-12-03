@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "feature/landing-page": false
+      "feature/landing-page": false,
+      "ops/reconcile-delivery-d3c8d39": false
     }
   },
   "builds": [{ "src": "api.cjs", "use": "@vercel/node" }],

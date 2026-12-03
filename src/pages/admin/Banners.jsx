@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   getAllBanners,
@@ -6,7 +6,7 @@ import {
   updateBanner,
   deleteBanner
 } from '../../services/firestore';
-import { adminDb } from '../../services/firebase';
+import { db } from '../../services/firebase';
 import { uploadImage } from '../../services/storage';
 import { validateImageUrl } from '../../utils/validation';
 import Modal from '../../components/Modal';
@@ -34,23 +34,21 @@ const Banners = () => {
   const [uploading, setUploading] = useState(false);
   const [urlValidation, setUrlValidation] = useState({ isValid: true, error: '', warning: '' });
 
-  useEffect(() => {
-    if (tenantId) {
-      loadBanners();
-    }
-  }, [tenantId]);
-
-  const loadBanners = async () => {
+  const loadBanners = useCallback(async () => {
     if (!tenantId) return;
     try {
-      const data = await getAllBanners(tenantId, adminDb);
+      const data = await getAllBanners(tenantId, db);
       setBanners(data);
     } catch (error) {
       console.error('Error loading banners:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (tenantId) loadBanners();
+  }, [tenantId, loadBanners]);
 
   const handleOpenModal = (banner = null) => {
     if (banner) {
@@ -102,6 +100,11 @@ const Banners = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (!formData.title || !String(formData.title).trim()) {
+      alert('El título es obligatorio');
+      return;
+    }
+
     // Validate URL if provided
     if (formData.imageUrlInput && !urlValidation.isValid) {
       alert('Por favor, corrija la URL de la imagen antes de continuar');
@@ -136,9 +139,9 @@ const Banners = () => {
       };
 
       if (editingBanner) {
-        await updateBanner(editingBanner.id, bannerData, tenantId, adminDb);
+        await updateBanner(editingBanner.id, bannerData, tenantId, db);
       } else {
-        await createBanner(bannerData, tenantId, adminDb);
+        await createBanner(bannerData, tenantId, db);
       }
 
       await loadBanners();
@@ -155,7 +158,7 @@ const Banners = () => {
   const handleDelete = async (id) => {
     if (window.confirm('¿Estás seguro de eliminar este banner?')) {
       try {
-        await deleteBanner(id, tenantId, adminDb);
+        await deleteBanner(id, tenantId, db);
         await loadBanners();
         await refreshBanners();
       } catch (error) {
@@ -167,7 +170,7 @@ const Banners = () => {
 
   const toggleActive = async (banner) => {
     try {
-      await updateBanner(banner.id, { active: !banner.active }, tenantId, adminDb);
+      await updateBanner(banner.id, { active: !banner.active }, tenantId, db);
       await loadBanners();
       await refreshBanners();
     } catch (error) {
@@ -383,4 +386,3 @@ const Banners = () => {
 };
 
 export default Banners;
-

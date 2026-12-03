@@ -86,7 +86,7 @@ const PurchaseResult = () => {
           if (!credential && data.accountId) credential = await getPurchaseCredentials(purchaseId);
         }
 
-        const durationDays = (data as any).durationDays || 30;
+        const durationDays = data.durationDays || 30;
 
         setFetchedData({
           credential,

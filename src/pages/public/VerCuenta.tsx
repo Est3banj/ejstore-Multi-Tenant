@@ -48,12 +48,13 @@ const VerCuenta = (): JSX.Element => {
   const lookup = useRef(0);
 
   useEffect(() => {
+    const sequence = lookup;
     lookup.current++;
     setToken(initialToken);
     setResult(null);
     setError(null);
     setLoading(false);
-    return () => { lookup.current++; };
+    return () => { sequence.current++; };
   }, [initialToken]);
 
   const handleConsultar = async () => {

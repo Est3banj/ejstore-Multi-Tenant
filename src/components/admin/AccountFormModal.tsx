@@ -57,9 +57,9 @@ const AccountFormModal = ({ isOpen, onClose, onSave, serviceId, account }: Accou
             const snapshot = await getDocs(query(profilesRef));
             const existingProfiles = snapshot.docs.map(d => ({
               _id: d.id,
-              name: (d.data() as any).name || '',
-              pin: (d.data() as any).pin || '',
-              status: (d.data() as any).status,
+              name: d.data().name || '',
+              pin: d.data().pin || '',
+              status: d.data().status,
             }));
             if (existingProfiles.length > 0) {
               setProfiles(existingProfiles);
