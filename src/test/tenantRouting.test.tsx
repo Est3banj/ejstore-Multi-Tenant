@@ -11,6 +11,7 @@ import PublicMetadata from '../components/PublicMetadata';
 import { checkUserRole } from '../services/auth';
 import { withTenantParam, currentTenantId } from '../utils/tenantUrl';
 import { doc, getDoc } from 'firebase/firestore';
+import { StrictMode } from 'react';
 
 // onAuthChange real devuelve el resultado de onAuthStateChanged (mockeado en setup.ts,
 // que devuelve undefined): el cleanup de authStore llamaría a undefined().
@@ -77,14 +78,14 @@ const seedTenant = (tenant: ReturnType<typeof tenantOf> | null) => {
   });
 };
 
-const renderAppAt = (path: string) => {
+const renderAppAt = (path: string, strict = false) => {
   window.history.pushState({}, '', path);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <App />
+      {strict ? <StrictMode><App /></StrictMode> : <App />}
     </QueryClientProvider>
   );
 };
@@ -104,6 +105,108 @@ beforeEach(() => {
 });
 
 describe('canonical storefront and stable landing', () => {
+  it.each([
+    ['/tienda/ej', 'unavailable'], ['/?v=ej', 'unavailable'],
+    ['/tienda/ej', 'permission-denied'], ['/tienda/ej', 'deadline-exceeded'], ['/tienda/ej', 'cancelled'],
+  ])('failed SDK read on %s (%s) offers one manual recovery without false not-found SEO', async (path, code) => {
+    const actual = await vi.importActual<typeof import('../services/tenant')>('../services/tenant');
+    vi.mocked(getTenantById).mockImplementation(actual.getTenantById);
+    vi.mocked(getDoc).mockRejectedValueOnce(Object.assign(new Error('synthetic private SDK details'), { code }));
+    renderAppAt(path);
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    expect(screen.getByRole('heading', { name: 'No pudimos cargar la tienda' })).toBeInTheDocument();
+    expect(screen.queryByText('Tienda no encontrada')).toBeNull();
+    expect(screen.queryByText('synthetic private SDK details')).toBeNull();
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+    expect(getDoc).toHaveBeenCalledTimes(1);
+    vi.mocked(getDoc).mockResolvedValueOnce({ id: 'ej', exists: () => true, data: () => ({ name: 'Synthetic store', isActive: true }) } as never);
+    fireEvent.click(retry);
+    await waitFor(() => expect(useTenantStore.getState().tenant?.id).toBe('ej'));
+    expect(useTenantStore.getState().error).toBeNull();
+    expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://ejstreaming.shop/tienda/ej');
+    expect(getTenantById).toHaveBeenCalledTimes(2);
+  });
+
+  it('disabled tenant is unavailable and cannot publish catalog metadata', async () => {
+    vi.mocked(getTenantById).mockResolvedValueOnce({ ...tenantOf('disabled'), isActive: false });
+    renderAppAt('/tienda/disabled');
+    await screen.findByRole('heading', { name: 'Tienda no encontrada' });
+    expect(useTenantStore.getState().tenant).toBeNull();
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+  });
+
+  it.each(['missing', 'failure', 'success'] as const)('late %s cannot replace a newer tenant or resurrect it on landing', async outcome => {
+    let resolve!: (value: ReturnType<typeof tenantOf> | null) => void;
+    let reject!: (error: Error) => void;
+    vi.mocked(getTenantById).mockImplementationOnce(() => new Promise((yes, no) => { resolve = yes; reject = no; }));
+    renderAppAt('/tienda/StoreA');
+    await waitFor(() => expect(resolve).toBeTypeOf('function'));
+    act(() => spaNavigateTo('/tienda/StoreB'));
+    await waitFor(() => expect(useTenantStore.getState().tenant?.id).toBe('StoreB'));
+    await act(async () => outcome === 'failure' ? reject(new Error('late synthetic failure')) : resolve(outcome === 'missing' ? null : tenantOf('StoreA')));
+    expect(useTenantStore.getState().tenant?.id).toBe('StoreB');
+    expect(useTenantStore.getState().error).toBeNull();
+    act(() => spaNavigateTo('/'));
+    await waitFor(() => expect(useTenantStore.getState().tenant).toBeNull());
+    act(() => spaNavigateTo('/tienda/StoreB'));
+    await waitFor(() => expect(useTenantStore.getState().tenant?.id).toBe('StoreB'));
+  });
+
+  it('duplicate initializers share the pending read; clearing fences its late completion', async () => {
+    let resolve!: (value: ReturnType<typeof tenantOf>) => void;
+    vi.mocked(getTenantById).mockImplementationOnce(() => new Promise(yes => { resolve = yes; }));
+    const first = useTenantStore.getState().loadTenant('StoreA');
+    const duplicate = useTenantStore.getState().loadTenant('StoreA');
+    expect(getTenantById).toHaveBeenCalledTimes(1);
+    useTenantStore.getState().clearTenant();
+    resolve(tenantOf('StoreA'));
+    await Promise.all([first, duplicate]);
+    expect(useTenantStore.getState().tenant).toBeNull();
+    expect(useTenantStore.getState().error).toBeNull();
+  });
+
+  it('StrictMode effect replay shares one pending tenant read and resolves normally', async () => {
+    let resolve!: (value: ReturnType<typeof tenantOf>) => void;
+    vi.mocked(getTenantById).mockImplementationOnce(() => new Promise(yes => { resolve = yes; }));
+    renderAppAt('/tienda/Strict', true);
+    await waitFor(() => expect(resolve).toBeTypeOf('function'));
+    expect(getTenantById).toHaveBeenCalledTimes(1);
+    await act(async () => resolve(tenantOf('Strict')));
+    expect(useTenantStore.getState().tenant?.id).toBe('Strict');
+    expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://ejstreaming.shop/tienda/Strict');
+  });
+
+  it('a sustained read failure waits for user recovery and does not loop', async () => {
+    vi.mocked(getTenantById).mockRejectedValue(new Error('synthetic offline'));
+    renderAppAt('/tienda/ej');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+    await screen.findByRole('button', { name: 'Reintentar' });
+    expect(getTenantById).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Tienda no encontrada')).toBeNull();
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+  });
+
+  it.each(['success', 'failure'] as const)('leaving a pending store for landing fences late %s before back/forward', async outcome => {
+    let resolve!: (value: ReturnType<typeof tenantOf>) => void;
+    let reject!: (error: Error) => void;
+    vi.mocked(getTenantById).mockImplementationOnce(() => new Promise((yes, no) => { resolve = yes; reject = no; }));
+    renderAppAt('/tienda/StoreA');
+    await waitFor(() => expect(resolve).toBeTypeOf('function'));
+    act(() => spaNavigateTo('/'));
+    await screen.findByText('Plataforma líder en servicios digitales');
+    await act(async () => outcome === 'success' ? resolve(tenantOf('StoreA')) : reject(new Error('late synthetic failure')));
+    expect(useTenantStore.getState().tenant).toBeNull();
+    expect(useTenantStore.getState().error).toBeNull();
+    expect(useTenantStore.getState().loading).toBe(false);
+    expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://ejstreaming.shop/');
+    act(() => spaNavigateTo('/tienda/StoreA'));
+    await waitFor(() => expect(useTenantStore.getState().tenant?.id).toBe('StoreA'));
+    expect(useTenantStore.getState().error).toBeNull();
+  });
+
   it.each(['loading', 'missing', 'resolved'] as const)('subdomain root never advertises the apex landing while %s', state => {
     // Model the existing hostname fallback before the legacy client replace runs.
     const detect = vi.mocked(detectTenantFromUrl).getMockImplementation()!;

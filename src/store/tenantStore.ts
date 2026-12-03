@@ -139,7 +139,7 @@ export const useTenantStore = create<TenantState>((set, get) => ({
 
       if (seq !== tenantLoadSeq) return; // una carga más reciente ya ganó
 
-      if (tenantData) {
+      if (tenantData && tenantData.isActive !== false) {
         set({ tenant: { ...TENANT_DEFAULTS, ...tenantData }, loading: false });
       } else {
         set({ tenant: null, error: 'Tenant no encontrado', loading: false });

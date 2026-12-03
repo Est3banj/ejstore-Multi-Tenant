@@ -1,6 +1,35 @@
 {
   "schemaVersion": 1,
-  "currentSelection": "integrationClosure.exactDelta.paths (60 full files against220a854); historical proposedCommit is NOT the next commit list",
+  "tenantLoadFollowup": {
+    "status": "LOCAL_FIX_TESTED_NOT_PUBLISHED",
+    "base": "c4089a2a5185b8b441e280941bda5602ae3fb377",
+    "authority": "Local tenant bugfix and read-only GitHub investigation authorized; no stage, commit, push, build, deploy or real payments. Historical selections below remain historical.",
+    "exactDelta": {
+      "count": 11,
+      "actions": { "modify": 11, "add": 0, "delete": 0 },
+      "paths": [
+        "docs/delivery-closure.md",
+        "docs/delivery-selection-review.json",
+        "docs/delivery-selection.json",
+        "docs/tenant-routing-and-seo.md",
+        "docs/wompi-incident-20261201.md",
+        "src/App.tsx",
+        "src/components/NoTenantPage.tsx",
+        "src/services/tenant.test.ts",
+        "src/services/tenant.ts",
+        "src/store/tenantStore.ts",
+        "src/test/tenantRouting.test.tsx"
+      ]
+    },
+    "priorInventoryOmissionReviewed": {
+      "path": "src/pages/Product.jsx",
+      "source": "c4089a2a5185b8b441e280941bda5602ae3fb377",
+      "reason": "Existing committed SEO delta omitted from additionalReviewedPaths: inspected real source and c4089a2 diff; existing route tests cover SDK error/missing/valid/stale result metadata. Registered path only; Product bytes unchanged in this followup. No anchor/checker weakening."
+    },
+    "validation": "103 focused frontend tests in 7 files PASS; types/lint/boundary51 PASS; isolated synthetic SDK Chromium390/1280 PASS, no external traffic; live incident trigger unknown.",
+    "wompi": "VALIDACIÓN FUNCIONAL REPORTADA POR USUARIO, registered 2026-12-03T14:19:03Z; no independent verification or new payment."
+  },
+  "currentSelection": "tenantLoadFollowup.exactDelta.paths (11 existing files against c4089a2); integrationClosure and historical proposedCommit are NOT the next commit list",
   "tenantRoutingFollowup": {
     "status": "INTEGRATED_IN_EXACT60_GO_REQUEST_LOCAL_COMMIT_RELEASE_NO_GO",
     "base": "220a854c012c7f902959ec6393c4f8a8a4663320",
@@ -694,6 +723,7 @@
     ]
   },
   "additionalReviewedPaths": [
+    "src/pages/Product.jsx",
     "docs/tenant-routing-and-seo.md",
     "index.html",
     "public/robots.txt",

@@ -13043,8 +13043,8 @@
       "path": "src/pages/Product.jsx",
       "origin": "tracked",
       "action": "include",
-      "disposition": "already_in_base_no_commit_entry",
-      "reason": "Already in HEAD; no new commit entry."
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
     },
     {
       "path": "src/pages/admin/AdminResellers.tsx",
@@ -14762,12 +14762,12 @@
       {
         "path": "docs/delivery-closure.md",
         "action": "add",
-        "sha256": "ba2449a36c95dcb1a72f0b78b29f98dcf0df9e9074ac57b88a09738eb6aef468"
+        "sha256": "b5d1b8f1aebf3ff8f28672306aaa2631d677580805a6f7416cc0eb68283b9cd2"
       },
       {
         "path": "docs/delivery-selection-review.json",
         "action": "add",
-        "sha256": "4e246a694d34dc7559328dc7e58bdbecb1c70f6acf9023096e5a3037d5bf425c"
+        "sha256": "84526b388c0afc415764d281618a95b486572574011a7af53ab07704d9d94043"
       },
       {
         "path": "docs/delivery-selection-review.md",
@@ -14791,12 +14791,12 @@
       {
         "path": "docs/tenant-routing-and-seo.md",
         "action": "add",
-        "sha256": "cd049346209fbdf603553fe44c43d2719cfed2744e4dd7c9515e2719c3789636"
+        "sha256": "93cebe1984c3ffd7063dd87e4463a9f43029d6984d4150a81dace3e6ed0d8c13"
       },
       {
         "path": "docs/wompi-incident-20261201.md",
         "action": "add",
-        "sha256": "aad52bfe536e765969909be2c38678685c841375df2ce58dcf6582a0672ca848"
+        "sha256": "f590d6b0de7307817cb3ccbb8a692582a62fc565e1cc10d2ee401355aa9ae980"
       },
       {
         "path": "docs/wompi-local.md",
@@ -15564,8 +15564,8 @@
       {
         "path": "src/App.tsx",
         "action": "modify",
-        "sha256": "6a20bcdd0653182f9bcb273b1fa31f9a963636e38aa3d498ce8ea81cd32fcca1",
-        "patchSha256": "9dcf908409d9312d91bc159f05dc49362c2ef8a1754dcb40b40db800fffd5747"
+        "sha256": "72dcfe2253dccd31af140c680b99cb3b2cff80c4f1a6cb5be0eb0a56140ba8c3",
+        "patchSha256": "9f3b96c4169017ad85afd91ee3eecd0ad488e8f511c41f828839fc451a1598f2"
       },
       {
         "path": "src/components/admin/AccountFormModal.tsx",
@@ -15668,8 +15668,8 @@
       {
         "path": "src/components/NoTenantPage.tsx",
         "action": "modify",
-        "sha256": "1100d4aed0c75063fb5ab86f82686228156914548e8378e1429e0dab400a5421",
-        "patchSha256": "99727498e8404e753eaf84f1fb078072346eba13711ba14c7ade75b8c21c4ae0"
+        "sha256": "19b97b9b8916683522023ac48674442dea4527ef377102edb179926cb892cec5",
+        "patchSha256": "cee903b6c9b2b1811defbc6703b7cc4fb16ab54faacb8d5f211704417296f42b"
       },
       {
         "path": "src/components/OriginGuards.tsx",
@@ -15690,7 +15690,7 @@
       {
         "path": "src/components/PublicMetadata.tsx",
         "action": "add",
-        "sha256": "a5fe9d7042c221b902f1d2144d9d59c7a6e18368cff820cd46b02683d840359c"
+        "sha256": "6d341ad817e6023d713c46a01fb24a755696738cbac44c780652b99c531dc38c"
       },
       {
         "path": "src/components/RechargeConditions.tsx",
@@ -15934,6 +15934,12 @@
         "patchSha256": "33ecfa697a90cca1a9b9544b9b09412e68e4e6e4e766a0d7811f38015a1d40e1"
       },
       {
+        "path": "src/pages/Product.jsx",
+        "action": "modify",
+        "sha256": "3a32e0d453ddab3db734885f6b5b1e6ab2e37f863aee0f0fcdf1831b9e2b02ae",
+        "patchSha256": "99cb2ceffcf977b933691052ff229a82d8687f1d7b304bba943fcd590b957619"
+      },
+      {
         "path": "src/pages/public/VerCuenta.tsx",
         "action": "modify",
         "sha256": "df186ca467c80847d4b48b79935a4d4ea412463a19fcaa30a39874e9c46f4897",
@@ -16057,13 +16063,13 @@
       {
         "path": "src/services/tenant.test.ts",
         "action": "add",
-        "sha256": "878c3e9c362e2902d63e98a2c21de44e397d377e262f38e924339af075a660f5"
+        "sha256": "11a1d4251ac1d2bc8140b2550560f2492e03d4a2533a6a6e377b7a48db9faf62"
       },
       {
         "path": "src/services/tenant.ts",
         "action": "modify",
-        "sha256": "bf946df1d6b01f44a4723b65d75229c29c27f9b3fca62ccbe4e0bac58e5d64e3",
-        "patchSha256": "500af3770a5ee3a9d861bddd9486e45d98516e3a1386d0d729a4aded7f042dd9"
+        "sha256": "be32905518f3f8db70a5f7be4f64a6e8e536e6d05c5372e05d172fd4c107b8a4",
+        "patchSha256": "3cb1d11fe797d04f6ed7cee763bbcff3254c35eb35a7f99495837d96c9dccf53"
       },
       {
         "path": "src/store/authStore.ts",
@@ -16080,8 +16086,8 @@
       {
         "path": "src/store/tenantStore.ts",
         "action": "modify",
-        "sha256": "273c30169b880f38a8b281ae4b5676942b32095572f5a45ad8702590affa1079",
-        "patchSha256": "c13b791e0108d7937a151c6846a856bc0fd60d6413b3a2003e219655c498918a"
+        "sha256": "7284bdb3716c2c899a21e20625dc37d75af7f9365ddce8237a8dc9b94da90ae2",
+        "patchSha256": "5ade81621e61ec74a1086ff1e2f6b4124c7754f29723f6ab9d9e8352edbb7c52"
       },
       {
         "path": "src/test/AdminsCreateForm.test.tsx",
@@ -16265,7 +16271,7 @@
       {
         "path": "src/test/tenantRouting.test.tsx",
         "action": "add",
-        "sha256": "f7d0a1c9c26fe05acd60b62f0e9f4b03cc1e182bf6014643a918c1730fb5e9f9"
+        "sha256": "5c4610905781b3af5cde6bba8f8ada046585b16940d8d10926c8c75d58458431"
       },
       {
         "path": "src/test/TenantsCreateForm.test.tsx",

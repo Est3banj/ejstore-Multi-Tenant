@@ -133,7 +133,10 @@ const TenantUrlSync = (): null => {
     const desired = urlTenant || (allowsSessionTenant(location.pathname) ? authDefault : null) || null;
     const current = useTenantStore.getState().tenant?.id ?? null;
 
-    if (desired === current && (desired || !useTenantStore.getState().error)) return;
+    // null tenant can also mean an in-flight read. Leaving for landing must
+    // invalidate that read, even before it has produced a tenant or an error.
+    const state = useTenantStore.getState();
+    if (desired === current && (desired || (!state.error && !state.loading))) return;
 
     if (desired) {
       useTenantStore.getState().loadTenant(desired);
@@ -164,6 +167,12 @@ const PublicRoutes = () => {
   }
 
   const requestedStore = storeRoute(location.pathname);
+  if (error === 'Error cargando tenant' && detectTenantFromUrl()) {
+    return <CustomerOriginGuard><NoTenantPage onRetry={() => {
+      const tenantId = detectTenantFromUrl();
+      if (tenantId) void useTenantStore.getState().loadTenant(tenantId);
+    }} /></CustomerOriginGuard>;
+  }
   if (requestedStore && (!requestedStore.slug || !tenant || tenant.id !== requestedStore.slug || error)) {
     return <CustomerOriginGuard><NoTenantPage /></CustomerOriginGuard>;
   }

@@ -57,28 +57,26 @@ export const getFeaturedTenants = async (): Promise<Tenant[]> => {
 export const getTenantById = async (tenantId: string): Promise<Tenant | null> => {
   if (!tenantId) return null;
   
-  try {
-    const tenantDoc = await getDoc(doc(db, 'tenants', tenantId));
-    if (tenantDoc.exists()) {
-      const data = tenantDoc.data();
-      return {
-        id: tenantDoc.id,
-        name: data.name,
-        subdomain: data.subdomain,
-        logoUrl: data.logoUrl,
-        primaryColor: data.primaryColor,
-        whatsappNumber: data.whatsappNumber,
-        contactEmail: data.contactEmail,
-        secondaryColor: data.secondaryColor,
-        isActive: data.isActive,
-        createdAt: data.createdAt?.toDate?.() || data.createdAt
-      };
-    }
-    return null;
-  } catch (error) {
-    console.error('Error fetching tenant:', error);
-    return null;
+  // SDK failures must reject: null means confirmed absence, never a failed read.
+  const tenantDoc = await getDoc(doc(db, 'tenants', tenantId));
+  if (tenantDoc.exists()) {
+    const data = tenantDoc.data();
+    return {
+      id: tenantDoc.id,
+      name: data.name,
+      subdomain: data.subdomain,
+      logoUrl: data.logoUrl,
+      primaryColor: data.primaryColor,
+      whatsappNumber: data.whatsappNumber,
+      contactEmail: data.contactEmail,
+      secondaryColor: data.secondaryColor,
+      isActive: data.isActive,
+      createdAt: data.createdAt?.toDate?.() || data.createdAt
+    };
   }
+  // A cache-only miss cannot establish that the public store does not exist.
+  if (tenantDoc.metadata?.fromCache) throw new Error('Tenant existence unavailable');
+  return null;
 };
 
 export const getTenantBySubdomain = async (subdomain: string): Promise<Tenant | null> => {

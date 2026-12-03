@@ -1,5 +1,7 @@
 # Wompi: rechazo seguido de otro intento — investigación y corrección local
 
+2026-12-03 (registro 14:19 UTC): **VALIDACIÓN FUNCIONAL REPORTADA POR USUARIO**: informa éxito de la prueba Wompi y de la recarga anterior, sin problemas; no verificada independientemente en esta sesión ni repetida con nuevos pagos.
+
 ## Actualización de alcance — 2026-12-02
 
 El usuario informa que el hotfix API ya está en producción, aún sin commit. Esta

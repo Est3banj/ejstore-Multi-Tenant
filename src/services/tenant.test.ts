@@ -1,5 +1,32 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { detectTenantFromUrl, resolveTenantUrl, tenantSubdomainFromHostname } from './tenant';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { getDoc } from 'firebase/firestore';
+import { detectTenantFromUrl, getTenantById, resolveTenantUrl, tenantSubdomainFromHostname } from './tenant';
+
+describe('getTenantById — authoritative absence vs failed read', () => {
+  afterEach(() => vi.mocked(getDoc).mockReset().mockResolvedValue({ exists: () => false } as never));
+
+  it.each(['unavailable', 'permission-denied', 'deadline-exceeded', 'cancelled'])('propagates %s instead of claiming absence', async code => {
+    const failure = Object.assign(new Error('synthetic SDK failure'), { code });
+    vi.mocked(getDoc).mockRejectedValueOnce(failure);
+    await expect(getTenantById('ej')).rejects.toBe(failure);
+    expect(getDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('only a server-confirmed missing document is absence', async () => {
+    vi.mocked(getDoc).mockResolvedValueOnce({ exists: () => false, metadata: { fromCache: false } } as never);
+    await expect(getTenantById('missing')).resolves.toBeNull();
+  });
+
+  it('an offline cache miss is unknown, not absence', async () => {
+    vi.mocked(getDoc).mockResolvedValueOnce({ exists: () => false, metadata: { fromCache: true } } as never);
+    await expect(getTenantById('ej')).rejects.toThrow();
+  });
+
+  it('a cached existing public tenant remains usable', async () => {
+    vi.mocked(getDoc).mockResolvedValueOnce({ id: 'ej', exists: () => true, metadata: { fromCache: true }, data: () => ({ name: 'Synthetic store', isActive: true }) } as never);
+    await expect(getTenantById('ej')).resolves.toMatchObject({ id: 'ej', name: 'Synthetic store', isActive: true });
+  });
+});
 
 describe('tenantSubdomainFromHostname — detección por hostname (pura)', () => {
   it('subdominio de tienda → slug del tenant', () => {

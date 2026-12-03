@@ -1,5 +1,41 @@
 # Cierre de entrega local — 2026-11-30
 
+## Seguimiento vigente — 2026-12-03, LOCAL sobre c4089a2
+
+Wompi: **VALIDACIÓN FUNCIONAL REPORTADA POR USUARIO** (registro14:19UTC):
+prueba Wompi y recarga anterior sin problemas, sin verificación independiente
+ni nuevos pagos en esta sesión. Se conserva la evidencia histórica posterior
+de build/deploy en `spa-seo-new-build` y `spa-live-c4089a2` del scratch aprobado;
+los NO-GO antiguos de este documento describen sus momentos históricos.
+
+Corrección local de tenant: error SDK no equivale a ausencia, recuperación manual
+sin loops e invalidación de cargas pendientes al salir a landing. Causas reproducidas,
+alcance y103 tests PASS en `tenant-routing-and-seo.md`; disparador exacto del episodio
+productivo no determinado. Tipo/lint/boundary51/diff-check PASS; Chromium sintético
+390/1280 PASS, sin tráfico externo. Fuente nueva aún no publicada.
+
+GitHub consultado sólo lectura: HEAD local `c4089a2`, rama `feature/landing-page`
+sin upstream. `ls-remote` confirma main `3be887850b553c80eaf5410e9f7976afc647081d`
+y rama remota `273d9ab844cc2669f3e3504c30c2fb46db54201a`. Coincide main remoto
+con origin/main local: divergencia main↔HEAD28/8, rama remota↔HEAD4/8,
+merge-base con rama `ca87f97ed8b3047374f929b103c565f4d24803e2`. No PR encontrado
+para esa rama (all states). Main: security success, API manual skipped, SonarCloud
+failure; rama remota: API manual success, security skipped. GitHub no conoce HEAD
+(checks API422), así que no se afirman checks remotos verdes del source local.
+
+No corresponde push directo sobre la rama divergente. Próxima unidad Git propuesta,
+pendiente de autorización: reconciliar diferencias con main y publicar una rama de
+revisión nueva, luego PR; evaluar rango `origin/main..HEAD` (8 commits existentes)
+y delta local explícito11. El merge-base produce393 paths/87024 inserciones/5320
+eliminaciones para la historia comprometida: no es un PR de sólo este bugfix.
+Versión/commit selectivo, build SPA y deploy requieren sus autorizaciones separadas.
+No cambios de refs remotas/locales, stage/commit/push/build/deploy ni configuración.
+Marketing1498/cache/events/excluidos quedan bajo comparación hash-only de2100 slots.
+Resultado: sólo11 paths de este delta cambian,2089 preservados; HEAD e índice
+byte-exactos. Inventario2093 y prueba negativa PASS tras registro explícito de la
+omisión Product.jsx de c4089a2, sin cambiar ese source ni ancla/checker/exclusiones.
+Autoridad de este delta: `delivery-selection-review.json#tenantLoadFollowup`.
+
 ## Cierre conjunto vigente — 2026-12-02, fuente LOCAL sobre220a854
 
 **GO técnico para solicitar autorización de commit selectivo de60 archivos completos:

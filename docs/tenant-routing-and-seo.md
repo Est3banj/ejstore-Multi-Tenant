@@ -1,5 +1,67 @@
 # Tiendas por ruta — unidad local
 
+## Intermitencia de tenant — corrección LOCAL sobre c4089a2, 2026-12-03
+
+Base: `c4089a2a5185b8b441e280941bda5602ae3fb377`. La SPA publicada previamente
+es release `1796305193318000`, versión `0ce9d05ac7709f6b`, entry
+`index-CDPR01eX.js`; custodia previa `spa-live-c4089a2/SESSION-SUMMARY.md` y
+`spa-seo-new-build/SESSION-SUMMARY.md` en el scratch aprobado. Esta corrección
+no está publicada y no recertifica los 309 probes/70 payload SHA históricos.
+
+**Defectos demostrados por reproducción sintética antes/después:**
+
+- `getTenantById` capturaba cualquier excepción SDK y devolvía `null`; el store
+  y App la presentaban como «Tienda no encontrada». Ahora el error se propaga
+  al estado recuperable existente, sin datos técnicos en pantalla. Un documento
+  ausente sólo en caché tampoco confirma inexistencia; un tenant existente en
+  caché sigue siendo utilizable. No se fuerza una segunda lectura de servidor.
+- En `TenantUrlSync`, `desired === current === null` también ocurría mientras
+  había una carga pendiente. Salir a `/` retornaba sin `clearTenant`, permitiendo
+  que éxito/error tardío restaurara el tenant/error en la landing. Ahora invalida
+  esa lectura usando la secuencia existente. Cambios A→B ya tenían guard de secuencia.
+- Error de lectura: copy «No pudimos cargar la tienda» y botón `Reintentar`,
+  una carga por acción, deduplicada mientras está pendiente. Ausente o explícitamente
+  deshabilitada: conserva pantalla no encontrada, sin retry automático. Error,
+  ausencia y deshabilitada quedan noindex/sin canonical; éxito restaura metadata.
+
+El store SEO de producto es separado y no escribe tenant/loading/error. No se
+encontró caché TTL/null persistente en este resolver. Las reglas fuente permiten
+lectura pública de `tenants/{id}`; no dependen de inicialización Auth ni de isActive.
+El reporte histórico `browser-live.json` confirma la pantalla no encontrada pero
+`errors: []` no aporta código SDK/telemetría de red: **el disparador de aquel
+episodio productivo sigue sin determinarse**. No se atribuye a caché, permisos,
+StrictMode ni bytes viejos sin evidencia. No hubo nuevas solicitudes productivas.
+
+Pruebas: RED inicial 8 fallos (5 servicio/3 integración); RED adicional carrera
+2/2 fallos. GREEN final **103/103 en 7 archivos**, incluyendo valid/absent/disabled,
+unavailable/permission-denied/deadline/cancelled, cache miss offline, recuperación
+manual, fallo persistente sin loop, respuestas tardías, landing/back-forward,
+deduplicación y replay de efectos StrictMode. Rutas legacy/nuevas, login y SEO
+de producto quedan cubiertos en los tests existentes. No pagos reales ni nuevas
+corridas financieras. `npm run typecheck`, `npm run lint`, boundary51 y diff-check PASS.
+
+Comando focalizado: `npm run test:run -- src/services/tenant.test.ts
+src/test/tenantRouting.test.tsx src/utils/storePaths.test.ts
+src/test/routeOrdering.test.tsx src/test/pageViewTracking.test.tsx
+src/test/ProductionErrorCopy.test.tsx src/test/ProductionContactCopy.test.tsx`.
+Chromium aislado sobre Vite development y SDK sintético: PASS a390/1280px,
+error noindex/sin canonical, recuperación por Enter con1→2 lecturas, sin overflow
+y respuesta tardía descartada en landing. Servicio/store/router/metadata reales;
+0 solicitudes externas transmitidas. No es aceptación de artefacto productivo.
+Evidencia: `tenant-followup-{red,race-red,final-tests}.log`,
+`tenant-followup-browser.{mjs,json}` y capturas en scratch aprobado.
+
+Selección explícita: `delivery-selection-review.json#tenantLoadFollowup`,11 archivos
+existentes incluyendo cierre/Wompi/review/inventario; sin nuevas fuentes. El gate
+de inventario detectó además una omisión anterior: Product.jsx de c4089a2 no estaba
+registrado en additionalReviewedPaths; se revisa ese delta y registra exclusivamente
+ese path previo, sin editar Product ni cambiar ancla/checker/exclusiones. Inventario
+2093 y su prueba negativa PASS. Comparación final: sólo los11 paths seleccionados
+cambian;2089/2100 slots preservados, incluidos marketing1498/cache/events/excluidos,
+HEAD e índice byte-exactos.
+No stage/commit/push/build/deploy. Engram/Task no disponibles; continuidad en estos
+documentos y `tenant-followup-SESSION-SUMMARY.md` fuera del repo.
+
 ## Corrección local posterior a d5266e6 — SEO de error de producto
 
 Base preservada: `d5266e6d23ac615f9234b84355400538a3056d93`. Delta de
