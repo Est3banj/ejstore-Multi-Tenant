@@ -1,0 +1,122 @@
+diff --git a/tests/security-rules/fixtures/audited-original.rules b/rules/containment/firestore.containment.rules
+index bd5fdd1..58e7e87 100644
+--- a/tests/security-rules/fixtures/audited-original.rules
++++ b/rules/containment/firestore.containment.rules
+@@ -63,29 +63,44 @@ service cloud.firestore {
+       allow read, write: if false;
+     }
+ 
++    // Inventory authority is the service, before AND after an atomic write.
++    function validInventoryTenant(d) {
++      return d.get('tenantId', null) is string && d.tenantId.size() > 0;
++    }
++
++    function managesInventoryTenant(d) {
++      return request.auth != null && validInventoryTenant(d) &&
++        (isSuperadmin() || (isAdmin() && isTenantAdminFor(d.tenantId)));
++    }
++
++    function managesInventory(serviceId) {
++      let parent = /databases/$(database)/documents/services/$(serviceId);
++      return managesInventoryTenant(getAfter(parent).data) &&
++        (!exists(parent) || managesInventoryTenant(get(parent).data));
++    }
++
++    function validInventoryChild(serviceId) {
++      return !('tenantId' in request.resource.data) ||
++        request.resource.data.tenantId ==
++          getAfter(/databases/$(database)/documents/services/$(serviceId)).data.tenantId;
++    }
++
+     // ========== SERVICES ==========
+     match /services/{serviceId} {
+       allow read: if true;
+-      allow create: if request.auth != null && (
+-        isSuperadmin() || 
+-        (isAdmin() && isTenantAdminFor(request.resource.data.tenantId))
+-      ) && request.resource.data.price is number && request.resource.data.price > 0
++      allow create: if managesInventoryTenant(request.resource.data) && request.resource.data.price is number && request.resource.data.price > 0
+         && request.resource.data.name is string && request.resource.data.name.size() > 0
+         && validServiceTypeField(request.resource.data)
+         && (request.resource.data.get('serviceType', 'subscription') != 'diamond'
+             || validDiamondService(request.resource.data));
+-      allow update: if request.auth != null && (
+-        isSuperadmin() || 
+-        (isAdmin() && isTenantAdminFor(resource.data.tenantId))
+-      ) && request.resource.data.price is number && request.resource.data.price > 0
++      allow update: if (request.auth != null && (isSuperadmin() || managesInventoryTenant(resource.data))) &&
++        validInventoryTenant(request.resource.data) &&
++        (isSuperadmin() || request.resource.data.tenantId == resource.data.tenantId) && request.resource.data.price is number && request.resource.data.price > 0
+         && request.resource.data.name is string && request.resource.data.name.size() > 0
+         && validServiceTypeField(request.resource.data)
+         && (request.resource.data.get('serviceType', 'subscription') != 'diamond'
+             || validDiamondService(request.resource.data));
+-      allow delete: if request.auth != null && (
+-        isSuperadmin() || 
+-        (isAdmin() && isTenantAdminFor(resource.data.tenantId))
+-      );
++      allow delete: if (request.auth != null && (isSuperadmin() || managesInventoryTenant(resource.data)));
+     }
+ 
+     // ========== BANNERS ==========
+@@ -185,27 +200,17 @@ service cloud.firestore {
+ 
+     // ========== SERVICE ACCOUNTS (Marketplace) ==========
+     match /services/{serviceId}/accounts/{accountId} {
+-      allow read: if (
+-        (request.auth == null && resource.data.status == 'available') ||
+-        (request.auth != null && (
+-          resource.data.status == 'available' ||
+-          resource.data.soldTo == request.auth.uid ||
+-          isSuperadmin() ||
+-          (isAdmin() && isTenantAdminFor(get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId))
+-        ))
+-      );
+-      allow create: if request.auth != null && (
+-        isSuperadmin() ||
+-        (isAdmin() && isTenantAdminFor(get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId))
+-      );
+-      allow update: if request.auth != null && (
++      allow read: if request.auth != null &&
++        get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId is string &&
++        get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId.size() > 0 && (
++        (resource.data.status == 'sold' && resource.data.get('soldTo', null) == request.auth.uid) ||
+         isSuperadmin() ||
+         (isAdmin() && isTenantAdminFor(get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId))
+       );
+-      allow delete: if request.auth != null && (
+-        isSuperadmin() ||
+-        (isAdmin() && isTenantAdminFor(get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId) && resource.data.status != 'sold')
+-      );
++      allow create: if managesInventory(serviceId) && validInventoryChild(serviceId);
++      allow update: if managesInventory(serviceId) && validInventoryChild(serviceId);
++      allow delete: if managesInventory(serviceId) &&
++        (isSuperadmin() || resource.data.status != 'sold');
+       
+       // Secrets subcollection -- only admin can read/write, customers can read own
+       match /secrets/{secretId} {
+@@ -218,15 +223,16 @@ service cloud.firestore {
+ 
+       // Profiles subcollection
+       match /profiles/{profileId} {
+-        allow read: if request.auth != null && (
+-          isAdmin() ||
+-          resource.data.soldTo == request.auth.uid
+-        );
+-        allow create: if request.auth != null && isAdmin();
+-        allow update: if request.auth != null && (
+-          resource.data.status == 'sold' ? resource.data.soldTo == request.auth.uid : isAdmin()
++        allow read: if request.auth != null &&
++          get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId is string &&
++          get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId.size() > 0 && (
++          isSuperadmin() ||
++          (isAdmin() && isTenantAdminFor(get(/databases/$(database)/documents/services/$(serviceId)).data.tenantId)) ||
++          (resource.data.status == 'sold' && resource.data.get('soldTo', null) == request.auth.uid)
+         );
+-        allow delete: if request.auth != null && isAdmin();
++        allow create: if managesInventory(serviceId) && validInventoryChild(serviceId);
++        allow update: if managesInventory(serviceId) && validInventoryChild(serviceId);
++        allow delete: if managesInventory(serviceId);
+       }
+     }
+ 

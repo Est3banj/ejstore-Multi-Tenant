@@ -12,11 +12,11 @@ import {
   updateBanner,
   deleteBanner,
   getSettings,
-  updateSettings,
-  getTerms,
-  updateTerms
+  updateSettings
 } from '../services/firestore';
+import { getSmtpConfig } from '../services/marketplace';
 import { useEffectiveTenantId } from '../store';
+import { useAuthStore } from '../store/authStore';
 
 // Query keys — incluyen tenantId para refetch automático al cambiar de tenant
 export const queryKeys = {
@@ -26,7 +26,23 @@ export const queryKeys = {
   banners: (tenantId: string) => ['banners', tenantId] as const,
   allBanners: (tenantId: string) => ['banners', tenantId, 'all'] as const,
   settings: (tenantId: string) => ['settings', tenantId] as const,
-  terms: (tenantId: string) => ['terms', tenantId] as const,
+  smtpConfig: (tenantId: string) => ['smtpConfig', tenantId] as const,
+};
+
+// SMTP config (admin) — una callable liviana por sesión, cacheada por react-query
+// (staleTime del QueryClient global = 5 min). Sólo admins/superadmins CON
+// tenant scope: resellers/customers y superadmin sin tenantId no consultan
+// (getSmtpConfig del callable exige tenantId del claim).
+export const useSmtpConfig = () => {
+  const tenantId = useEffectiveTenantId();
+  const { isAdmin, role } = useAuthStore();
+  const hasAdminRole = role === 'admin' || role === 'superadmin';
+  return useQuery({
+    queryKey: queryKeys.smtpConfig(tenantId ?? 'none'),
+    queryFn: () => getSmtpConfig(),
+    enabled: !!tenantId && isAdmin && hasAdminRole,
+    retry: false,
+  });
 };
 
 // Services hooks
@@ -178,28 +194,6 @@ export const useUpdateSettings = () => {
       updateSettings(tenantId!, settings),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.settings(tenantId!) });
-    },
-  });
-};
-
-// Terms hooks
-export const useTerms = () => {
-  const tenantId = useEffectiveTenantId();
-  return useQuery({
-    queryKey: queryKeys.terms(tenantId!),
-    queryFn: () => getTerms(tenantId!),
-    enabled: !!tenantId,
-  });
-};
-
-export const useUpdateTerms = () => {
-  const queryClient = useQueryClient();
-  const tenantId = useEffectiveTenantId();
-
-  return useMutation({
-    mutationFn: (content: string) => updateTerms(tenantId!, content),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.terms(tenantId!) });
     },
   });
 };

@@ -1,0 +1,136 @@
+{
+  "startedAt": "2026-12-01T03:54:55.412Z",
+  "finishedAt": "2026-12-01T03:54:56.086Z",
+  "source": "ca87f97ed8b3047374f929b103c565f4d24803e2",
+  "sourceBasis": "prior deployment metadata, not cryptographic hosting-source attribution",
+  "sourceFiles": {
+    "src/services/marketplace.ts": {
+      "sha256": "250a7a06ec5c00ff685e6fd8ac6a32fecb8edb09056578fdf324444481ef5cdc"
+    },
+    "src/services/apiClient.ts": {
+      "sha256": "497825e313d01a48a83c8b49902e2d2e658e0aa39a63d0cee0d354ba4bb4629c"
+    },
+    "src/pages/Home.jsx": {
+      "sha256": "c2a29d9b82c5a44855dd2272b577fc2c061119d816258895e93fe537fc3d947a"
+    },
+    "src/pages/Product.jsx": {
+      "sha256": "b93234beedecaa08faba585fc412f3e6b5c77a26fb0ec2f5b56fbcef081b203b"
+    },
+    "src/pages/reseller/CatalogoMayorista.tsx": {
+      "sha256": "d730b0c86d508693fce727ff91536726451719f6948ba6eb34954c7aa0ce2c5b"
+    },
+    "src/pages/admin/Services.jsx": {
+      "sha256": "0ec449dc63a39f184be71db793c9dea15c5e83919e553c0754949b8900e06e01"
+    },
+    "functions/services/stockAvailability.js": {
+      "sha256": "291ec12b321b733715d7a6a75274e100998cd0ad74de92399bcc087af24db56c"
+    },
+    "functions/services/purchaseCredentials.js": {
+      "sha256": "17f8a3f55e8a88ac61be79b2127c242db31604f7d96dfe38a6c752e975dc453e"
+    },
+    "api/src/registry.js": {
+      "sha256": "dc1a8defd458ac6f9960f5f2e9761cde2b5eb76c5d274a1ce8d0b3afd337f8de"
+    }
+  },
+  "stockHandlerExactCurrentMatch": true,
+  "catalogStockUsesAggregateInSource": true,
+  "adminUnfilteredAccountsQueryInSource": true,
+  "profileParentRecoveryAPIInSource": true,
+  "callableTransportInSource": "POST; no production business endpoint invoked",
+  "hosting": {
+    "origin": "https://ejstore-web.web.app",
+    "htmlSHA256": "3893d261a100bee28922008a014ab16d55f16492a1e728619c5eaf62347acb68",
+    "matchesPriorHTML": true,
+    "assets": [
+      {
+        "path": "/assets/index-AggkkfJx.js",
+        "bytes": 964961,
+        "sha256": "00fd884985a541189cbd1c139e15123f652b1b6549c62cbf46e023bb869e140f",
+        "stockAPIMarker": true,
+        "privateCredentialAPIMarker": true,
+        "directAccountsLiteralPresent": true
+      }
+    ]
+  },
+  "authenticatedLiveQueriesObserved": false,
+  "liveUXCertified": false,
+  "localInventory": {
+    "checkedAt": "2026-12-01T04:35:40.163Z",
+    "networkRequests": 0,
+    "revisions": {
+      "working-tree": {
+        "sourceState": "UPDATED_UNCOMMITTED",
+        "sourceFiles": {
+          "src/services/marketplace.ts": {
+            "sha256": "6095d9822e31f08ad13d9c2132cc55ee9dc05269e89d49714eae7f92fc5ab9bb"
+          },
+          "src/services/firestore.ts": {
+            "sha256": "da2be03c2a58d110d16dcc5f1aad64802a3426dcf885cc42f68c92581af66964"
+          },
+          "src/pages/admin/Services.jsx": {
+            "sha256": "2d131a6a8fd569472f586ae1c40ada2c73c0f0052d79e0217248646e5a2ddd06"
+          },
+          "src/components/admin/BatchImportModal.tsx": {
+            "sha256": "1ab95a378072dd3642e583b4161add89df150d53ea3ca58cc90fc2b7fc80fc11"
+          },
+          "functions/accounts.js": {
+            "sha256": "33356e4fd7cd3c97c9e49abd687374d181965895994a557e0686d54aa4b0c67f"
+          }
+        },
+        "directAccountAndProfileBatchSupported": true,
+        "childTenantIdOmittedByDirectCreator": true,
+        "serviceUpdateDoesNotTransferTenant": true,
+        "apiImportUsesAdminSDK": true,
+        "apiImportValidatesClaimAgainstInputTenant": false,
+        "apiImportChecksServiceParentTenant": true,
+        "apiImportCurrentAuthAndTransactionalParent": true
+      },
+      "ca87f97ed8b3047374f929b103c565f4d24803e2": {
+        "sourceState": "historical-committed-source",
+        "sourceFiles": {
+          "src/services/marketplace.ts": {
+            "sha256": "250a7a06ec5c00ff685e6fd8ac6a32fecb8edb09056578fdf324444481ef5cdc"
+          },
+          "src/services/firestore.ts": {
+            "sha256": "a32bc7e73cfc83abd081a3aaad3a895d05a0aa7b406aadc02c5c52f647a00cdc"
+          },
+          "src/pages/admin/Services.jsx": {
+            "sha256": "0ec449dc63a39f184be71db793c9dea15c5e83919e553c0754949b8900e06e01"
+          },
+          "src/components/admin/BatchImportModal.tsx": {
+            "sha256": "1ab95a378072dd3642e583b4161add89df150d53ea3ca58cc90fc2b7fc80fc11"
+          },
+          "functions/accounts.js": {
+            "sha256": "3f803020d668863f81fde7bc151a5ab994516035a438022f16efafc94b880196"
+          }
+        },
+        "directAccountAndProfileBatchSupported": true,
+        "childTenantIdOmittedByDirectCreator": true,
+        "serviceUpdateDoesNotTransferTenant": true,
+        "apiImportUsesAdminSDK": true,
+        "apiImportValidatesClaimAgainstInputTenant": true,
+        "apiImportChecksServiceParentTenant": false,
+        "apiImportCurrentAuthAndTransactionalParent": false
+      }
+    },
+    "renewalCallerReview": {
+      "searched": [
+        "src",
+        "functions",
+        "api"
+      ],
+      "finding": "No dedicated renewal caller found. renewedAt is only a purchase type/read mapping in src. Emulator tests cover expiresAt/updatedAt maintenance writes; they do not certify a live renewal flow."
+    },
+    "ownerProfileWrites": "Denied: no legitimate direct inventory profile update caller identified in reviewed client source; sold owner reads retained.",
+    "legacyImpact": [
+      "Direct cross-tenant admin profile writes denied",
+      "Direct owner profile writes denied",
+      "Admin service tenant transfer denied",
+      "Child tenantId optional, but if supplied must match parent",
+      "Malformed/missing service tenant denies child writes even for root; root can repair service separately",
+      "Admin SDK bypasses rules; local UPDATED_UNCOMMITTED importer now checks current Auth and transactional parent; deployed API not attested"
+    ],
+    "authenticatedLiveExecution": false,
+    "globalTenantIsolationCertified": false
+  }
+}

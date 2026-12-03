@@ -17,7 +17,7 @@ function fixture(path = '/', referrer?: string) {
   privacy.registerMeasurement(id);
   const sent: string[] = [];
   const send = (url = browser.location.href) => {
-    if (!(browser as any)[`ga-disable-${id}`]) sent.push(url);
+    if (!(browser as unknown as Record<string, unknown>)[`ga-disable-${id}`]) sent.push(url);
   };
   return { browser, privacy, sent, send, id };
 }
@@ -32,7 +32,7 @@ describe('Firebase/GA automatic collection privacy boundary', () => {
     browser.history.pushState({ safe: true }, '', '/catalogo'); send();
     privacy.gtag('event', 'purchase', { value: 1000 });
     expect(privacy.allowed()).toBe(true); expect(sent).toHaveLength(1);
-    expect((browser as any).dataLayer).toHaveLength(1);
+    expect((browser as unknown as { dataLayer?: unknown[] }).dataLayer).toHaveLength(1);
   });
   it.each([tokenPath, '/%72/short', '/?%74oken=secret', '/#token=secret', '/#/r/secret'])('blocks direct entry %s before initialization', path => {
     const { privacy, browser, send, sent } = fixture(path);
@@ -73,7 +73,7 @@ describe('Firebase/GA automatic collection privacy boundary', () => {
     privacy.registerMeasurement('G-SYNTHETIC');
     const sent: string[] = [];
     for (const capture of [true, false]) browser.addEventListener('popstate', () => {
-      if (!(browser as any)['ga-disable-G-SYNTHETIC']) sent.push(browser.location.href);
+      if (!(browser as unknown as Record<string, unknown>)['ga-disable-G-SYNTHETIC']) sent.push(browser.location.href);
     }, capture);
     const navigated = () => new Promise<void>(resolve => browser.addEventListener('popstate', () => resolve(), { once: true }));
     let done = navigated(); browser.history.back(); await done;
@@ -96,18 +96,18 @@ describe('Firebase/GA automatic collection privacy boundary', () => {
   it('blocks a remotely resolved measurement ID and queued config after sensitive navigation during SDK init', () => {
     const { browser, privacy } = fixture();
     privacy.gtag('config', 'G-INITIAL', { send_page_view: false });
-    expect((browser as any).dataLayer).toHaveLength(1);
+    expect((browser as unknown as { dataLayer?: unknown[] }).dataLayer).toHaveLength(1);
     browser.history.pushState({}, '', tokenPath);
     privacy.gtag('config', 'G-REMOTE-DIFFERENT', {});
     privacy.gtag('event', 'page_view', { page_location: browser.location.href });
-    expect((browser as any)['ga-disable-G-REMOTE-DIFFERENT']).toBe(true);
-    expect((browser as any).dataLayer).toHaveLength(1);
+    expect((browser as unknown as Record<string, unknown>)['ga-disable-G-REMOTE-DIFFERENT']).toBe(true);
+    expect((browser as unknown as { dataLayer?: unknown[] }).dataLayer).toHaveLength(1);
   });
 
   it('rejects explicit nested capability parameters on otherwise safe pages', () => {
     const { browser, privacy } = fixture();
     privacy.gtag('event', 'share', { nested: { link_url: tokenPath } });
-    expect((browser as any).dataLayer).toBeUndefined(); expect(privacy.allowed()).toBe(false);
+    expect((browser as unknown as { dataLayer?: unknown[] }).dataLayer).toBeUndefined(); expect(privacy.allowed()).toBe(false);
     expect(hasCapabilityParams({ token: 'opaque' })).toBe(true);
     expect(hasCapabilityParams({ page_location: 'https://shop.invalid/catalogo', value: 10 })).toBe(false);
     expect(isCapabilityUrl('/catalogo')).toBe(false);

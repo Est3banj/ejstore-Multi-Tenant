@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Users, Package, Wallet, Ticket, AlertCircle, LucideIcon } from 'lucide-react';
 import { collection, getDocs, query, where } from 'firebase/firestore';
-import { adminDb as db } from '../../services/firebase';
+import { db } from '../../services/firebase';
 import { Link } from 'react-router-dom';
 
 interface DashboardData {
@@ -24,7 +24,7 @@ interface Card {
 }
 
 const Dashboard = () => {
-  const { services: _services, banners, tenant, userTenantId } = useApp();
+  const { banners, tenant, userTenantId } = useApp();
   const { role } = useAuthStore();
   const effectiveTenantId = tenant?.id || userTenantId;
   const isSuperadmin = role === 'superadmin';
@@ -45,7 +45,7 @@ const Dashboard = () => {
             : query(collection(db, 'customers'), where('tenantId', '==', effectiveTenantId));
           const cSnap = await getDocs(cq);
           customerCount = cSnap.size;
-        } catch {}
+        } catch { /* Preserve the existing zero fallback for unavailable counts. */ }
 
         try {
           const rq = query(
@@ -55,7 +55,7 @@ const Dashboard = () => {
           );
           const rSnap = await getDocs(rq);
           pendingCount = rSnap.size;
-        } catch {}
+        } catch { /* Preserve the existing zero fallback for unavailable counts. */ }
 
         try {
           const tq = query(
@@ -65,7 +65,7 @@ const Dashboard = () => {
           );
           const tSnap = await getDocs(tq);
           ticketCount = tSnap.size;
-        } catch {}
+        } catch { /* Preserve the existing zero fallback for unavailable counts. */ }
 
         setData({
           customers: customerCount,

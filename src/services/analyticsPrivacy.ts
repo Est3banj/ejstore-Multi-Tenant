@@ -85,6 +85,7 @@ export function createAnalyticsPrivacy(browser: Window, doc: Document) {
     if (hasCapabilityParams(args)) disable();
     if (blocked) return;
     const layer = (globals.dataLayer ??= []) as IArguments[];
+    // eslint-disable-next-line prefer-rest-params -- Preserve gtag/Firebase's Arguments queue protocol; args is used only for privacy inspection.
     layer.push(arguments);
   }
   return {

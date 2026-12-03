@@ -4,22 +4,22 @@ import { useApp } from '../context/AppContext';
 import { useAuthStore } from '../store/authStore';
 import { useTenantStore } from '../store';
 import { motion, AnimatePresence } from 'framer-motion';
-import { customCallable, customAdminCallable } from '../services/apiClient';
-import { auth, adminAuth, db, logAnalyticsEvent } from '../services/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { customCallable } from '../services/apiClient';
+import { logAnalyticsEvent } from '../services/firebase';
 import { isValidPhone } from '../utils/validation';
 import { withTenantParam } from '../utils/tenantUrl';
 import { X, QrCode, CreditCard, CheckCircle2 } from 'lucide-react';
 import type { CheckRechargePaymentResponse } from '../types/marketplace';
-import { WompiPaymentOption, hasRecentWompiPayment, type WompiAvailability } from './WompiPaymentOption';
-import { WompiAmounts, formatWompiAmount, type WompiFeeQuote } from './WompiAmounts';
+import { WompiPaymentOption, type WompiAvailability } from './WompiPaymentOption';
+import { hasRecentWompiPayment } from '../utils/wompiSession';
+import { WompiAmounts, type WompiFeeQuote } from './WompiAmounts';
+import { formatWompiAmount } from '../types/wompi';
 import { RechargeConditions } from './RechargeConditions';
 import type { WompiFinalStatus } from './WompiPaymentResult';
 import { RechargeResultContent } from './RechargeResultContent';
 
 interface RechargeModalProps {
   onClose: () => void;
-  panel?: boolean;
 }
 
 interface PendingRechargeInfo {
@@ -58,32 +58,25 @@ const formatPendingDate = (dateStr: string | null): string => {
   }
 };
 
-export const RechargeModal = ({ onClose, panel = false }: RechargeModalProps) => {
-  const { user, adminUser } = useAuthStore();
-  const tenantId = useTenantStore(state => state.tenant?.id);
-  return <RechargeModalContent key={`${panel}:${(panel ? adminUser : user)?.uid || ''}:${tenantId || ''}`} onClose={onClose} panel={panel} />;
-};
-
-const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) => {
-  const { user: clientUser, adminUser, customer: clientProfile, role } = useAuthStore();
-  const user = panel ? adminUser : clientUser;
-  const customer = !panel && clientProfile?.uid === clientUser?.uid ? clientProfile : null;
-  const callable = panel ? customAdminCallable : customCallable;
-  const firebaseSession = panel ? adminAuth : auth;
+export const RechargeModal = ({ onClose }: RechargeModalProps) => {
+  const { user, customer, role, openProfileCompletion } = useAuthStore();
   const { settings } = useApp();
   const navigate = useNavigate();
   const tenantId = useTenantStore(state => state.tenant?.id);
   const phoneGateActive = !!customer && !(customer.phone || '').trim();
   const [step, setStep] = useState<'select' | 'transfer' | 'confirming' | 'result'>('select');
   const [amount, setAmount] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'transfer' | 'wompi'>(() => hasRecentWompiPayment(user?.uid, role, tenantId, panel) ? 'wompi' : 'transfer');
+  const [paymentMethod, setPaymentMethod] = useState<'transfer' | 'wompi'>(() => hasRecentWompiPayment(user?.uid, role, tenantId, role === 'reseller') ? 'wompi' : 'transfer');
   const [wompiAvailability, setWompiAvailability] = useState<WompiAvailability>('loading');
+  const [wompiAvailabilityError, setWompiAvailabilityError] = useState('');
+  const updateWompiAvailability = useCallback((status: WompiAvailability, message = '') => {
+    setWompiAvailability(status); setWompiAvailabilityError(message);
+  }, []);
   useEffect(() => {
     if (wompiAvailability === 'disabled' || wompiAvailability === 'error') setPaymentMethod('transfer');
   }, [wompiAvailability]);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState(customer?.phone || '');
-  const [editingPhone, setEditingPhone] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{msg: string; type: 'error'|'success'} | null>(null);
   const [rechargeResult, setRechargeResult] = useState<{success: boolean; message: string; wompiStatus?: WompiFinalStatus} | null>(null);
@@ -131,28 +124,6 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     }, 3000);
   };
 
-  // The existing customer profile update API, scoped to the default Firebase
-  // identity. No global auth migration or synthetic profile provider is needed.
-  const saveProfilePhone = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const value = phone.trim();
-    if (!customer || !user || panel || !isValidPhone(value)) {
-      showToast('Ingresa un teléfono válido'); return;
-    }
-    setLoading(true);
-    try {
-      await auth.authStateReady();
-      if (auth.currentUser !== user || customer.uid !== user.uid) throw new Error('La sesión cambió. Volvé a iniciar sesión.');
-      await updateDoc(doc(db, 'customers', user.uid), { phone: value });
-      const current = useAuthStore.getState();
-      if (auth.currentUser !== user || current.user !== user || current.customer !== customer) return;
-      current.setCustomer({ ...customer, phone: value });
-      setEditingPhone(false);
-    } catch {
-      if (auth.currentUser === user) showToast('No se pudo guardar el teléfono. Intentá de nuevo.');
-    } finally { if (auth.currentUser === user) setLoading(false); }
-  };
-
   useEffect(() => {
     return () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); };
   }, []);
@@ -162,7 +133,8 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
 
   const handleWhatsapp = () => {
     const message = encodeURIComponent('Hola, quiero recargar saldo en mi cuenta. ¿Me puedes ayudar?');
-    const whatsappNumber = settings.whatsappNumber || '3101234567';
+    const whatsappNumber = settings.whatsappNumber?.replace(/\D/g, '');
+    if (!whatsappNumber) return;
     window.open(`https://wa.me/${whatsappNumber}?text=${message}`, '_blank');
   };
 
@@ -181,16 +153,14 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     }
     if (showLoading) setPendingLoading(true);
     try {
-      const capturedUser = firebaseSession.currentUser;
-      const result = await callable<{
-        recharges?: Array<{ id: string; userId?: string; tenantId?: string; status?: string; amount?: number; createdAt?: string | null; feeQuote?: WompiFeeQuote; environment?: string | null }>;
+      const result = await customCallable<{
+        recharges?: Array<{ id: string; userId?: string; status?: string; amount?: number; createdAt?: string | null; feeQuote?: WompiFeeQuote; environment?: string | null }>;
       }>('getRechargeHistory', {});
-      if (firebaseSession.currentUser !== capturedUser) return;
       const recharges = result?.data?.recharges ?? [];
       // Resellers ven en su historial también los pending de sus clientes
       // (resellerId == uid); sólo el pending donde el caller ES el titular
       // (userId == uid) bloquea — mismo scope uid del server (L1).
-      const mine = recharges.find((r) => r?.status === 'pending' && r?.userId === user.uid && r?.tenantId === tenantId);
+      const mine = recharges.find((r) => r?.status === 'pending' && r?.userId === user.uid);
       setPendingRecharge(mine
         ? { rechargeId: mine.id, amount: mine.amount || 0, createdAt: mine.createdAt ?? null, status: 'pending', feeQuote: mine.feeQuote, environment: mine.environment }
         : null);
@@ -207,7 +177,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     if (phoneGateActive) return;
     checkPendingRecharge(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phoneGateActive, user, tenantId, callable]);
+  }, []);
 
   // L3 — refetch del check al volver la pestaña a visible (retornó al sitio).
   // Sólo aplica en el paso inicial: no interrumpe el poll de confirming.
@@ -249,7 +219,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     setLoading(true);
 
     try {
-      const result = await callable<{
+      const result = await customCallable<{
         alreadyPending?: boolean;
         rechargeId?: string;
         amount?: number;
@@ -308,8 +278,10 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
     const POLL_INTERVAL = 5000;
     const MAX_POLLS = 24;
     pollCountRef.current = 0;
+    let active = true;
 
     const doPoll = async () => {
+      if (!active) return;
       pollCountRef.current++;
       const currentPoll = pollCountRef.current;
 
@@ -328,7 +300,8 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
       }
 
       try {
-        const result = await callable('checkRechargePayment', { rechargeId, tenantId });
+        const result = await customCallable('checkRechargePayment', { rechargeId, tenantId });
+        if (!active) return;
         const data = result.data as CheckRechargePaymentResponse;
 
         if (data.processed) {
@@ -336,7 +309,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
           idempotencyKeyRef.current = generateIdempotencyKey();
           // El poll ya sabe el veredicto: si aprobó, el saldo mutó en el
           // server → propaga YA (el snapshot del doc lo confirma después).
-          if (data.status === 'approved' && !panel) {
+          if (data.status === 'approved') {
             void useAuthStore.getState().refreshCustomer();
           }
           setRechargeResult({
@@ -350,11 +323,17 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
       } catch { /* silent */ }
     };
 
-    const initialPoll = setTimeout(doPoll, 2000);
-    pollRef.current = setInterval(doPoll, POLL_INTERVAL);
+    const kickoff = setTimeout(doPoll, 2000);
+    const interval = setInterval(doPoll, POLL_INTERVAL);
+    pollRef.current = interval;
 
-    return () => { clearTimeout(initialPoll); if (pollRef.current) clearInterval(pollRef.current); };
-  }, [step, rechargeId, callable, tenantId, panel]);
+    return () => {
+      active = false;
+      clearTimeout(kickoff);
+      clearInterval(interval);
+      if (pollRef.current === interval) pollRef.current = null;
+    };
+  }, [step, rechargeId, tenantId]);
 
   return (
     <motion.div
@@ -401,20 +380,13 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
               </div>
             </div>
 
-            {editingPhone ? <form onSubmit={saveProfilePhone} className="space-y-3">
-              <label htmlFor="profile-phone" className="block text-sm text-white/70">Teléfono</label>
-              <input id="profile-phone" type="tel" value={phone} onChange={event => setPhone(event.target.value)} required
-                className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-white focus:outline-none focus:border-primary-500/50" />
-              <button type="submit" disabled={loading} className="w-full py-3.5 text-white font-semibold rounded-xl disabled:opacity-50" style={getBtnStyle()}>
-                {loading ? 'Guardando…' : 'Guardar y continuar'}
-              </button>
-            </form> : <button
-              onClick={() => setEditingPhone(true)}
+            <button
+              onClick={() => openProfileCompletion()}
               className="w-full py-3.5 text-white font-semibold rounded-xl transition-all duration-300 transform hover:scale-[1.02] active:scale-[0.98]"
               style={getBtnStyle()}
             >
               Configurar mi teléfono
-            </button>}
+            </button>
           </>
         ) : pendingLoading ? (
           <div className="flex flex-col items-center justify-center py-12 gap-4" data-testid="recharge-pending-loading">
@@ -431,7 +403,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
             <div>
               <h3 className="text-white font-bold text-lg">{wompiFinal ? wompiStatusLabel : 'Recarga en proceso'}</h3>
               <p className="text-gray-400 text-sm mt-1">
-                {wompiFinal ? 'Estado confirmado por el servidor.' : 'Ya tenés una recarga pendiente. No podés crear otra hasta que se resuelva.'}
+                {wompiFinal ? 'Estado del pago confirmado.' : 'Ya tenés una recarga pendiente. No podés crear otra hasta que se resuelva.'}
               </p>
             </div>
 
@@ -461,10 +433,10 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
 
             <div className="flex flex-col gap-2 pt-1">
               {pendingRecharge.rechargeId.startsWith('wompi_') && <WompiPaymentOption
-                key={tenantId} amount={String(pendingRecharge.amount)} tenantId={tenantId} rechargeId={pendingRecharge.rechargeId} panel={panel} hideAmounts onResolved={resolveWompi} onStatusChange={updateWompiStatus} onRetry={() => { setPendingRecharge(null); setPaymentMethod('wompi'); setStep('select'); }} />}
+                key={tenantId} amount={String(pendingRecharge.amount)} tenantId={tenantId} rechargeId={pendingRecharge.rechargeId} panel={role === 'reseller'} hideAmounts onResolved={resolveWompi} onStatusChange={updateWompiStatus} onRetry={() => { setPendingRecharge(null); setPaymentMethod('wompi'); setStep('select'); }} />}
               <button
                 onClick={() => {
-                  const target = panel ? '/r/historial-recargas' : '/historial-recargas';
+                  const target = role === 'reseller' ? '/r/historial-recargas' : '/historial-recargas';
                   navigate(withTenantParam(target));
                   onClose();
                 }}
@@ -512,7 +484,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
                 })}
               </div>
               {wompiAvailability === 'loading' && <p role="status" className="mt-2 text-xs text-white/50">Consultando otros métodos de pago…</p>}
-              {wompiAvailability === 'error' && <p role="status" className="mt-2 text-xs text-amber-300">No se pudo consultar Wompi. Podés seguir usando QR o transferencia.</p>}
+              {wompiAvailability === 'error' && <p role="status" className="mt-2 text-xs text-amber-300">{wompiAvailabilityError}</p>}
             </fieldset>
 
             <div className="mb-5 flex flex-col">
@@ -555,7 +527,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
 
             <div className="space-y-3">
               <div hidden={paymentMethod !== 'wompi'}>
-                <WompiPaymentOption key={tenantId} amount={amount} tenantId={tenantId} panel={panel} active={paymentMethod === 'wompi'} onResolved={resolveWompi} onAvailabilityChange={setWompiAvailability} />
+                <WompiPaymentOption key={tenantId} amount={amount} tenantId={tenantId} panel={role === 'reseller'} active={paymentMethod === 'wompi'} onResolved={resolveWompi} onAvailabilityChange={updateWompiAvailability} />
               </div>
               {paymentMethod === 'transfer' && <>
                 {/^\d+$/.test(amount) && Number.isSafeInteger(Number(amount)) && Number(amount) >= 1000
@@ -573,7 +545,8 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
 
               <button
                 onClick={handleWhatsapp}
-                className="w-full group relative touch-manipulation select-none text-white/60 py-2 px-3 rounded-xl flex items-center justify-center gap-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-400 active:bg-white/10"
+                disabled={!settings.whatsappNumber?.replace(/\D/g, '')}
+                className="w-full group relative touch-manipulation select-none text-white/60 py-2 px-3 rounded-xl flex items-center justify-center gap-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-400 active:bg-white/10 disabled:opacity-50"
               >
                 <div className="absolute inset-0 bg-green-500/5 opacity-0 group-hover:opacity-100 transition-opacity" />
                 <div className="flex items-center justify-center flex-shrink-0">
@@ -582,7 +555,7 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
                   </svg>
                 </div>
                 <div className="text-left relative z-10">
-                  <div className="font-medium text-sm">Hablar con asesor</div>
+                  <div className="font-medium text-sm">{settings.whatsappNumber?.replace(/\D/g, '') ? 'Hablar con asesor' : 'WhatsApp no disponible'}</div>
                 </div>
               </button>
             </div>
@@ -759,19 +732,21 @@ const RechargeModalContent = ({ onClose, panel = false }: RechargeModalProps) =>
                       const message = encodeURIComponent(
                         `Hola, realicé una transferencia pero no se refleja mi saldo.\n\nNombre: ${fullName}\nMonto: $${parseInt(amount || '0').toLocaleString()}\n\nNecesito ayuda con mi recarga.`
                       );
-                      const whatsappNumber = settings.whatsappNumber || '3101234567';
+                      const whatsappNumber = settings.whatsappNumber?.replace(/\D/g, '');
+                      if (!whatsappNumber) return;
                       window.open(`https://wa.me/${whatsappNumber}?text=${message}`, '_blank');
                     }}
-                    className="w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-medium transition-colors"
+                    disabled={!settings.whatsappNumber?.replace(/\D/g, '')}
+                    className="w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors"
                   >
                     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.195.194 1.666.179.47-.015 1.725-.652 1.972-1.469.247-.817.347-1.732.372-1.817.025-.085.025-.16.05-.248.025-.098.05-.198.075-.298.049-.099.124-.199.199-.347.074-.149.124-.298.174-.447.05-.149.025-.298-.025-.447-.049-.149-.174-.298-.347-.447-.174-.149-.347-.223-.52-.298-.174-.074-.347-.149-.52-.223-.174-.074-.298-.124-.447-.174-.149-.05-.223-.124-.298-.174-.074-.05-.124-.074-.174-.099-.149-.025-.223-.074-.298-.124-.074-.049-.149-.099-.223-.149z"/>
                     </svg>
-                    Contactar por WhatsApp
+                    {settings.whatsappNumber?.replace(/\D/g, '') ? 'Contactar por WhatsApp' : 'WhatsApp no disponible'}
                   </button>
                   <button
                     onClick={() => {
-                      const target = panel ? '/r/historial-recargas' : '/historial-recargas';
+                      const target = role === 'reseller' ? '/r/historial-recargas' : '/historial-recargas';
                       navigate(withTenantParam(target));
                       onClose();
                     }}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { sdk } from './sdk-boundary';
@@ -18,11 +18,11 @@ const tenant = { id: 't1', name: 'Synthetic tenant', isActive: true };
 const subscription = { tenantId: 't1', name: 'Synthetic subscription', price: 2000, wholesalePrice: 1500, category: 'pantallas', serviceType: 'subscription', active: true, images: [] };
 const customer = { uid: 'client-A', email: 'client@example.invalid', firstName: 'Client', lastName: 'A', phone: 'synthetic', balance: 10000, createdAt: { toDate: () => new Date(0) } };
 const user = (uid: string, claims = {}) => ({ uid, email: `${uid}@example.invalid`, getIdToken: vi.fn(async () => `token-${uid}`), getIdTokenResult: vi.fn(async () => ({ claims })) });
-const snapshot = (path: string, data: any) => ({ id: path.split('/').at(-1), exists: () => data !== undefined, data: () => data });
+const snapshot = (path: string, data: Record<string, unknown> | undefined) => ({ id: path.split('/').at(-1), exists: () => data !== undefined, data: () => data });
 const defer = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; };
 let stop: (() => void) | undefined;
-let requests: Array<{ name: string; headers: any; data: any }>;
-let reply: (name: string, data: any) => any;
+let requests: Array<{ name: string; headers: Record<string, string>; data: Record<string, unknown> }>;
+let reply: (name: string, data: Record<string, unknown>) => unknown;
 
 async function sessions() {
   sdk.documents.set('customers/client-A', customer);
@@ -52,11 +52,11 @@ beforeEach(() => {
   });
   sdk.getDocs.mockReset().mockImplementation(async ref => {
     sdk.reads.push(ref);
-    return { docs: [...sdk.documents].filter(([path, data]) => path.startsWith(ref.path + '/') && path.split('/').length === ref.path.split('/').length + 1 && (ref.filters || []).every((f: any) => data[f.field] === f.value)).map(([path, data]) => snapshot(path, data)) };
+    return { docs: [...sdk.documents].filter(([path, data]) => path.startsWith(ref.path + '/') && path.split('/').length === ref.path.split('/').length + 1 && (ref.filters || []).every((f: { field: string; value: unknown }) => data[f.field] === f.value)).map(([path, data]) => snapshot(path, data)) };
   });
   sdk.logEvent.mockReset();
   useAuthStore.setState({ user: null, adminUser: null, customer: null, role: null, userTenantId: null, initialized: false, loading: false, isAdmin: false });
-  useTenantStore.setState({ tenant: tenant as any, loading: false, error: null });
+  useTenantStore.setState({ tenant, loading: false, error: null });
   requests = [];
   reply = name => name === 'getStockAvailability' ? { available: 3 } : name === 'getPurchaseCredentials' ? { credential: { email: 'assigned@example.invalid', password: 'synthetic-fixture' } } : { success: true };
   vi.stubGlobal('fetch', vi.fn(async (url, options) => {
@@ -149,7 +149,7 @@ describe('Real frontend contracts / external SDK and HTTP boundaries only', () =
     expect(requests).toHaveLength(0);
   });
   it('does not return private data from a response after logout', async () => {
-    const response = defer<any>(); sdk.emit(auth, user('client-A')); reply = () => response.promise;
+    const response = defer<unknown>(); sdk.emit(auth, user('client-A')); reply = () => response.promise;
     const pending = getPurchaseCredentials('purchased');
     await waitFor(() => expect(requests).toHaveLength(1));
     sdk.emit(auth, null); response.resolve({ credential: { email: 'assigned@example.invalid', password: 'synthetic' } });
@@ -204,7 +204,7 @@ describe('Real frontend contracts / external SDK and HTTP boundaries only', () =
     expect(auth.currentUser?.uid).toBe('client-A');
   });
   it('discards stale client role/customer resolution after switching identity', async () => {
-    const old = defer<any>();
+    const old = defer<unknown>();
     sdk.getDoc.mockImplementation(async ref => ref.path === 'users/client-A' ? old.promise : snapshot(ref.path, sdk.documents.get(ref.path)));
     sdk.documents.set('customers/client-C', { ...customer, uid: 'client-C' });
     sdk.emit(auth, user('client-A')); stop = useAuthStore.getState().initialize();
@@ -215,7 +215,7 @@ describe('Real frontend contracts / external SDK and HTTP boundaries only', () =
     expect(useAuthStore.getState().customer?.uid).toBe('client-C');
   });
   it('unsubscribes both auth listeners and ignores their pending callbacks', async () => {
-    const old = defer<any>(); sdk.getDoc.mockReturnValueOnce(old.promise);
+    const old = defer<unknown>(); sdk.getDoc.mockReturnValueOnce(old.promise);
     sdk.emit(auth, user('client-A')); stop = useAuthStore.getState().initialize(); stop?.(); stop = undefined;
     old.resolve(snapshot('users/client-A', { role: 'admin', tenantId: 'old' }));
     await Promise.resolve(); await Promise.resolve();
@@ -232,7 +232,7 @@ describe('Real frontend contracts / external SDK and HTTP boundaries only', () =
   });
   it('does not overwrite a purchase balance with a refresh started before the callback', async () => {
     await sessions();
-    const remote = defer<any>(); sdk.getDoc.mockReturnValueOnce(remote.promise);
+    const remote = defer<unknown>(); sdk.getDoc.mockReturnValueOnce(remote.promise);
     const refreshing = useAuthStore.getState().refreshCustomer();
     useAuthStore.getState().patchBalance(8000);
     remote.resolve(snapshot('customers/client-A', customer)); await refreshing;

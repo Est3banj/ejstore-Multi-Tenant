@@ -1,0 +1,8 @@
+{
+  "name": "ejstore-b203392-local-artifact-recipe",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": "22" },
+  "dependencies": { "@vercel/nft": "1.10.0" }
+}

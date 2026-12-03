@@ -50,6 +50,7 @@ vi.mock('firebase/analytics', () => ({
   getAnalytics: vi.fn(() => ({})),
   isSupported: vi.fn(() => Promise.resolve(false)),
   logEvent: vi.fn(),
+  settings: vi.fn(),
 }));
 
 vi.mock('firebase/functions', () => ({

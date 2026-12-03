@@ -1,29 +1,25 @@
 import { useTenantStore } from '../store/tenantStore';
 import { detectTenantFromUrl } from '../services/tenant';
+import { buildStorePath, isStorePath, storeRoute } from './storePaths';
 
-// Tenant activo para construir links: store resuelto (URL o sesión) con
-// fallback al parámetro de URL si el store todavía no cargó.
+// La URL manda también mientras el store todavía está cambiando de tienda.
 export const currentTenantId = (): string | null => {
-  return useTenantStore.getState().tenant?.id || detectTenantFromUrl();
+  return detectTenantFromUrl() || useTenantStore.getState().tenant?.id || null;
 };
 
-// Agrega ?v=<tenant> a un path interno preservando params y hash existentes.
+// Compatibility name: storefront callers now emit canonical paths.
 // Sin tenant activo devuelve el path sin tocar (apex/marketing).
 export const withTenantParam = (path: string): string => {
   const tenantId = currentTenantId();
   if (!tenantId) return path;
 
-  const [pathPart, hash] = path.split('#');
-  const queryIndex = pathPart.indexOf('?');
-  const pathname = queryIndex === -1 ? pathPart : pathPart.slice(0, queryIndex);
-  const search = new URLSearchParams(
-    queryIndex === -1 ? '' : pathPart.slice(queryIndex + 1)
-  );
-
-  if (!search.get('v') && !search.get('tenant')) {
-    search.set('v', tenantId);
+  const pathname = path.split(/[?#]/)[0];
+  // Panel routes are not storefront paths. Keep their legacy tenant selector.
+  if (!isStorePath(pathname) && !storeRoute(pathname)) {
+    if (!/^\/r(?:\/|$)/.test(pathname)) return path;
+    const url = new URL(path, window.location.origin);
+    if (!url.searchParams.has('v') && !url.searchParams.has('tenant')) url.searchParams.set('v', tenantId);
+    return `${url.pathname}${url.search}${url.hash}`;
   }
-
-  const query = search.toString();
-  return `${pathname}${query ? `?${query}` : ''}${hash ? `#${hash}` : ''}`;
+  return buildStorePath(tenantId, path);
 };

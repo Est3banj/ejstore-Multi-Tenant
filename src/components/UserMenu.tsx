@@ -1,6 +1,7 @@
-import { useLocation, Link } from 'react-router-dom';
+import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useAuthStore } from '../store/authStore';
+import { withTenantParam } from '../utils/tenantUrl';
 import { Plus, Wallet, ShoppingBag, History, LogOut } from 'lucide-react';
 
 interface UserMenuProps {
@@ -13,6 +14,7 @@ const UserMenu = ({ variant, onRecharge, onCloseMobile }: UserMenuProps) => {
   const { user, customer, logout } = useAuthStore();
   const { settings } = useApp();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const isActive = (path: string): boolean => location.pathname === path;
 
@@ -26,6 +28,11 @@ const UserMenu = ({ variant, onRecharge, onCloseMobile }: UserMenuProps) => {
 
   const handleLogout = async () => {
     await logout();
+    // Sin este navigate la ruta quedaba renderizada con la sesión vacía
+    // (/mis-servicios con perfil vacío + spinners, el bug del screenshot).
+    // withTenantParam preserva ?v= si la URL lo pedía (tenant routing).
+    navigate(withTenantParam('/'));
+    onCloseMobile?.();
   };
 
   const handleLogin = () => {
@@ -49,7 +56,7 @@ const UserMenu = ({ variant, onRecharge, onCloseMobile }: UserMenuProps) => {
               <span className="text-white font-medium">${customer.balance.toLocaleString()}</span>
             </div>
             <Link
-              to="/mis-servicios"
+              to={withTenantParam('/mis-servicios')}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-all ${
                 isActive('/mis-servicios')
                   ? 'bg-primary-600 text-white'
@@ -60,7 +67,7 @@ const UserMenu = ({ variant, onRecharge, onCloseMobile }: UserMenuProps) => {
               <span className="text-sm font-medium">Mis Servicios</span>
             </Link>
             <Link
-              to="/historial-recargas"
+              to={withTenantParam('/historial-recargas')}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-all ${
                 isActive('/historial-recargas')
                   ? 'bg-primary-600 text-white'
@@ -106,7 +113,7 @@ const UserMenu = ({ variant, onRecharge, onCloseMobile }: UserMenuProps) => {
             Recargar saldo
           </button>
           <Link
-            to="/mis-servicios"
+            to={withTenantParam('/mis-servicios')}
             onClick={onCloseMobile}
             className={`flex items-center gap-2 w-full px-4 py-2 rounded-lg ${
               isActive('/mis-servicios')
@@ -118,7 +125,7 @@ const UserMenu = ({ variant, onRecharge, onCloseMobile }: UserMenuProps) => {
             Mis Servicios
           </Link>
           <Link
-            to="/historial-recargas"
+            to={withTenantParam('/historial-recargas')}
             onClick={onCloseMobile}
             className={`flex items-center gap-2 w-full px-4 py-2 rounded-lg ${
               isActive('/historial-recargas')

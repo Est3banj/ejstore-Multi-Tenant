@@ -1,19 +1,18 @@
 // Compatibility layer - re-export old Context hooks from new stores
 import { useAuthStore, useTenantStore } from '../store';
-import { useServices, useBanners, useSettings, useTerms, useAllServices, useAllBanners } from '../hooks/useQueries';
+import { useServices, useBanners, useSettings, useAllServices, useAllBanners } from '../hooks/useQueries';
 
 // Create a hook that mimics old useApp
 export const useApp = () => {
-  const tenant = useTenantStore((state: any) => state.tenant);
-  const loading = useTenantStore((state: any) => state.loading);
-  const user = useAuthStore((state: any) => state.user);
-  const userTenantId = useAuthStore((state: any) => state.userTenantId);
+  const tenant = useTenantStore(state => state.tenant);
+  const loading = useTenantStore(state => state.loading);
+  const user = useAuthStore(state => state.user);
+  const userTenantId = useAuthStore(state => state.userTenantId);
   
   // Get data from React Query
   const servicesQuery = useServices();
   const bannersQuery = useBanners();
   const settingsQuery = useSettings();
-  const termsQuery = useTerms();
   const allServicesQuery = useAllServices();
   const allBannersQuery = useAllBanners();
   
@@ -41,7 +40,6 @@ export const useApp = () => {
       brebKey: '',
       brebBankName: ''
     },
-    terms: termsQuery.data || '',
     
     // For admin: get all (including inactive)
     allServices: allServicesQuery.data || [],
@@ -57,7 +55,6 @@ export const useApp = () => {
       allBannersQuery.refetch();
     },
     refreshSettings: () => settingsQuery.refetch(),
-    refreshTerms: () => termsQuery.refetch(),
   };
 };
 

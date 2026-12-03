@@ -5,30 +5,33 @@ import { fileURLToPath } from 'node:url';
 import { relative, resolve } from 'node:path';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const modules = resolve(root, 'tests/security-frontend/node_modules');
-const roots = ['src/pages/reseller/MisClientes.tsx', 'src/pages/public/VerCuenta.tsx', 'src/pages/Product.jsx', 'src/pages/reseller/CatalogoMayorista.tsx',
+const roots = ['src/pages/Product.jsx', 'src/pages/reseller/CatalogoMayorista.tsx',
   'src/pages/customer/PurchaseResult.tsx', 'src/components/ServiceCard.tsx',
-  'src/types/marketplace.ts', 'src/vite-env.d.ts', 'src/components/WompiPaymentOption.tsx',
-  'src/components/admin/WompiSettings.tsx', 'src/components/RechargeModal.tsx',
-  'src/pages/admin/Settings.tsx', 'src/pages/admin/Recharges.tsx', 'src/pages/recargas/HistorialRecargas.tsx'];
+  'src/types/marketplace.ts', 'src/vite-env.d.ts',
+  'src/components/WompiPaymentOption.tsx', 'src/components/admin/WompiSettings.tsx',
+  'src/components/RechargeModal.tsx', 'src/pages/admin/Recharges.tsx',
+  'src/pages/recargas/HistorialRecargas.tsx', 'src/pages/reseller/MisClientes.tsx', 'src/pages/public/VerCuenta.tsx'];
 roots.push('src/App.tsx', 'src/components/PublicAccountEntry.tsx',
   'src/components/admin/BatchImportModal.tsx', 'src/pages/admin/Clientes.tsx', 'src/hooks/useRoulette.ts');
+roots.push('tests/security-frontend/contracts.test.tsx');
 const options = {
   noEmit: true, allowJs: true, checkJs: false, skipLibCheck: true,
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
   moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.ReactJSX,
   esModuleInterop: true, allowSyntheticDefaultImports: true,
-  typeRoots: [resolve(modules, '@types')], types: ['react', 'react-dom'],
+  typeRoots: [resolve(modules, '@types'), resolve(root, 'node_modules/@types')], types: ['react', 'react-dom'],
   paths: {
     react: [resolve(modules, '@types/react/index.d.ts')],
     'react/*': [resolve(modules, '@types/react/*')],
     'react-dom': [resolve(modules, '@types/react-dom/index.d.ts')],
-    'vite/client': [resolve(modules, 'vite/client.d.ts')],
-    sweetalert2: [resolve(modules, 'sweetalert2/sweetalert2.d.ts')],
     'firebase/*': [resolve(root, 'tests/security-rules/node_modules/firebase/*')],
+    vitest: [resolve(modules, 'vitest')],
+    '@testing-library/react': [resolve(modules, '@testing-library/react')],
+    '@testing-library/jest-dom': [resolve(modules, '@testing-library/jest-dom')],
     ...Object.fromEntries(['zustand', '@tanstack/react-query', 'framer-motion', 'lucide-react', 'react-router-dom'].map(name => [name, [resolve(modules, name)]])),
   },
 };
-  const program = ts.createProgram([...roots.map(p => resolve(root, p)), resolve(modules, 'vite/client.d.ts')], options);
+const program = ts.createProgram(roots.map(p => resolve(root, p)), options);
 const checker = program.getTypeChecker();
 const sources = program.getSourceFiles().filter(s => s.fileName.startsWith(root) && !s.fileName.includes('/node_modules/') && !s.isDeclarationFile);
 let edges = 0;

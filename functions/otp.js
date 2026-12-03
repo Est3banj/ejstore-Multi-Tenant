@@ -4,6 +4,7 @@ const { HttpsError } = require('./services/httpsError');
 const { getUserRole } = require('./auth');
 const { sendEmail, buildOtpEmail } = require('./email');
 const { getRateLimitConfig, slidingWindowRateLimit, resetRateLimit } = require('./services/rateLimiter');
+const { requireCustomerTenant, assertTenantScope } = require('./services/customerMembership');
 
 const log = createModuleLogger('otp');
 
@@ -17,23 +18,11 @@ function sha256(value) {
 
 async function resolveTenantId(context) {
   const uid = context.auth.uid;
-  const token = context.auth.token || {};
-
-  try {
-    const customerDoc = await db.collection('customers').doc(uid).get();
-    if (customerDoc.exists && customerDoc.data().tenantId) {
-      return customerDoc.data().tenantId;
-    }
-  } catch (_) {}
-
-  if (token.tenantId) return token.tenantId;
-
-  try {
-    const { tenantId } = await getUserRole(uid);
-    return tenantId || null;
-  } catch (_) {
-    return null;
-  }
+  const identity = await getUserRole(uid);
+  const tenantId = ['admin', 'reseller', 'superadmin'].includes(identity.role)
+    ? identity.tenantId : await requireCustomerTenant(uid);
+  assertTenantScope(context, tenantId);
+  return tenantId;
 }
 
 async function sendOtpVerification(data, context) {
@@ -55,6 +44,7 @@ async function sendOtpVerification(data, context) {
   const emailHash = sha256(email);
 
   const tenantId = await resolveTenantId(context);
+  assertTenantScope(context, tenantId, data?.tenantId);
   if (!tenantId) {
     childLog.warn({ emailHash }, 'Could not resolve tenant for OTP send');
     throw new HttpsError('failed-precondition', 'No se pudo resolver la tienda para enviar el código');
@@ -87,8 +77,8 @@ async function sendOtpVerification(data, context) {
   if (!result || !result.ok) {
     const error = (result && result.error) || 'UNKNOWN';
     childLog.error({ tenantId, emailHash, error }, 'otp.send.failed');
-    try { await otpRef.delete(); } catch (_) {}
-    try { await resetRateLimit('otp', email); } catch (_) {}
+    try { await otpRef.delete(); } catch { /* Best effort: retain the original delivery failure. */ }
+    try { await resetRateLimit('otp', email); } catch { /* Store failure must not mask the delivery error. */ }
     throw new HttpsError('internal', 'No se pudo enviar el código. Intentá de nuevo.');
   }
 
@@ -148,12 +138,16 @@ async function verifyOtpCode(data, context) {
     throw new HttpsError('failed-precondition', 'El código no corresponde a esta sesión');
   }
 
+  const tenantId = await resolveTenantId(context);
+  assertTenantScope(context, tenantId, otpData.tenantId);
+  assertTenantScope(context, tenantId, data?.tenantId);
+
   let targetUid = uid;
   if (!otpData.uid) {
     try {
       const userRecord = await auth.getUserByEmail(email);
       if (userRecord && userRecord.uid) targetUid = userRecord.uid;
-    } catch (_) {}
+    } catch { /* Legacy lookup is optional; the authenticated uid remains the fallback. */ }
     if (targetUid !== uid) {
       childLog.warn({ emailHash }, 'OTP email resolves to a different account');
       throw new HttpsError('failed-precondition', 'El código no corresponde a esta sesión');

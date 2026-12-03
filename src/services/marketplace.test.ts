@@ -32,15 +32,22 @@ const mockDocs = [
   { id: 'acc-3', data: () => ({ ...mockAccountData, label: 'Account 3', status: 'expired' }) },
 ];
 
+// Opaque SDK references and partial snapshots are fixtures, never real SDK objects.
+const colRef = 'col-ref' as unknown as ReturnType<typeof collection>;
+const queryRef = 'query-ref' as unknown as ReturnType<typeof query>;
+const docRef = 'doc-ref' as unknown as ReturnType<typeof doc>;
+const newDoc = { id: 'new-acc-id' } as Awaited<ReturnType<typeof addDoc>>;
+const snapshot = (docs: typeof mockDocs) => ({ docs }) as unknown as Awaited<ReturnType<typeof getDocs>>;
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe('getAccounts', () => {
   it('returns accounts when Firestore has data', async () => {
-    vi.mocked(getDocs).mockResolvedValue({ docs: mockDocs } as any);
-    vi.mocked(collection as any).mockReturnValue('col-ref');
-    vi.mocked(query as any).mockReturnValue('query-ref');
+    vi.mocked(getDocs).mockResolvedValue(snapshot(mockDocs));
+    vi.mocked(collection).mockReturnValue(colRef);
+    vi.mocked(query).mockReturnValue(queryRef);
 
     const result = await getAccounts('svc-1');
 
@@ -53,9 +60,9 @@ describe('getAccounts', () => {
   });
 
   it('returns empty array when no accounts', async () => {
-    vi.mocked(getDocs).mockResolvedValue({ docs: [] } as any);
-    vi.mocked(collection as any).mockReturnValue('col-ref');
-    vi.mocked(query as any).mockReturnValue('query-ref');
+    vi.mocked(getDocs).mockResolvedValue(snapshot([]));
+    vi.mocked(collection).mockReturnValue(colRef);
+    vi.mocked(query).mockReturnValue(queryRef);
 
     const result = await getAccounts('svc-1');
 
@@ -69,8 +76,8 @@ describe('getAccounts', () => {
 
 describe('createAccount', () => {
   it('creates document with correct data', async () => {
-    vi.mocked(addDoc).mockResolvedValue({ id: 'new-acc-id' } as any);
-    vi.mocked(collection as any).mockReturnValue('col-ref');
+    vi.mocked(addDoc).mockResolvedValue(newDoc);
+    vi.mocked(collection).mockReturnValue(colRef);
 
     const input = {
       label: 'New Account',
@@ -100,8 +107,8 @@ describe('createAccount', () => {
 
 describe('createAccountsBatch', () => {
   it('parses lines correctly and creates accounts', async () => {
-    vi.mocked(addDoc).mockResolvedValue({ id: 'new-acc-id' } as any);
-    vi.mocked(collection as any).mockReturnValue('col-ref');
+    vi.mocked(addDoc).mockResolvedValue(newDoc);
+    vi.mocked(collection).mockReturnValue(colRef);
 
     const lines = [
       'email1@test.com:pass1:Label1:ext1,ext2',
@@ -117,8 +124,8 @@ describe('createAccountsBatch', () => {
   });
 
   it('reports failures for malformed lines', async () => {
-    vi.mocked(addDoc).mockResolvedValue({ id: 'new-acc-id' } as any);
-    vi.mocked(collection as any).mockReturnValue('col-ref');
+    vi.mocked(addDoc).mockResolvedValue(newDoc);
+    vi.mocked(collection).mockReturnValue(colRef);
 
     const lines = [
       'email1@test.com:pass1:Label1',
@@ -135,8 +142,8 @@ describe('createAccountsBatch', () => {
   });
 
   it('supports pipe delimiter', async () => {
-    vi.mocked(addDoc).mockResolvedValue({ id: 'new-acc-id' } as any);
-    vi.mocked(collection as any).mockReturnValue('col-ref');
+    vi.mocked(addDoc).mockResolvedValue(newDoc);
+    vi.mocked(collection).mockReturnValue(colRef);
 
     const lines = ['email1@test.com|pass1|Label1'];
 
@@ -147,8 +154,8 @@ describe('createAccountsBatch', () => {
   });
 
   it('skips empty lines', async () => {
-    vi.mocked(addDoc).mockResolvedValue({ id: 'new-acc-id' } as any);
-    vi.mocked(collection as any).mockReturnValue('col-ref');
+    vi.mocked(addDoc).mockResolvedValue(newDoc);
+    vi.mocked(collection).mockReturnValue(colRef);
 
     const lines = ['email1@test.com:pass1', '', '  ', 'email2@test.com:pass2'];
 
@@ -160,7 +167,7 @@ describe('createAccountsBatch', () => {
 
 describe('deleteAccount', () => {
   it('deletes the correct document', async () => {
-    vi.mocked(doc as any).mockReturnValue('doc-ref');
+    vi.mocked(doc).mockReturnValue(docRef);
     vi.mocked(deleteDoc).mockResolvedValue(undefined);
 
     await deleteAccount('svc-1', 'acc-1');
@@ -176,9 +183,9 @@ describe('deleteAccount', () => {
 
 describe('getServiceStock', () => {
   it('returns correct counts for each status', async () => {
-    vi.mocked(getDocs).mockResolvedValue({ docs: mockDocs } as any);
-    vi.mocked(collection as any).mockReturnValue('col-ref');
-    vi.mocked(query as any).mockReturnValue('query-ref');
+    vi.mocked(getDocs).mockResolvedValue(snapshot(mockDocs));
+    vi.mocked(collection).mockReturnValue(colRef);
+    vi.mocked(query).mockReturnValue(queryRef);
 
     const result = await getServiceStock('svc-1');
 
@@ -191,9 +198,9 @@ describe('getServiceStock', () => {
   });
 
   it('returns zeros when no accounts', async () => {
-    vi.mocked(getDocs).mockResolvedValue({ docs: [] } as any);
-    vi.mocked(collection as any).mockReturnValue('col-ref');
-    vi.mocked(query as any).mockReturnValue('query-ref');
+    vi.mocked(getDocs).mockResolvedValue(snapshot([]));
+    vi.mocked(collection).mockReturnValue(colRef);
+    vi.mocked(query).mockReturnValue(queryRef);
 
     const result = await getServiceStock('svc-1');
 

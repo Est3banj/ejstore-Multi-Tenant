@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { fetchRouletteConfig, executeServerSpin, fetchSpinData, notifyPrizeWon } from '../hooks/useRoulette';
 import { useAuthStore } from '../store/authStore';
 import { useTenantStore } from '../store/tenantStore';
+import { withTenantParam } from '../utils/tenantUrl';
 import type { RoulettePrize, CustomerSpinData } from '../types';
 import { Gift, X } from 'lucide-react';
 
@@ -152,7 +153,7 @@ const Roulette = () => {
   }, [tenantId]);
 
   const price = rouletteConfig?.pricePerSpin || 0;
-  const prizes = rouletteConfig?.prizes || [];
+  const prizes = useMemo(() => rouletteConfig?.prizes || [], [rouletteConfig?.prizes]);
 
   const loadSpinData = useCallback(async () => {
     if (customer) {
@@ -232,18 +233,18 @@ const Roulette = () => {
           setMustSpin(true);
         }, 50);
       }, 50);
-    } catch (err: any) {
+    } catch (err) {
       setIsSpinning(false);
-      const msg = err.message || 'Error al girar la ruleta';
+      const msg = err instanceof Error ? err.message : 'Error al girar la ruleta';
       setServerError(msg);
 
-      if (err.code === 'failed-precondition' && (
+      if (err && typeof err === 'object' && 'code' in err && err.code === 'failed-precondition' && (
         msg.toLowerCase().includes('saldo') || msg.toLowerCase().includes('insuficiente')
       )) {
         // Redirigir a recarga en vez de mostrar modal overlay
         setTimeout(() => {
           setShowRoulette(false);
-          navigate('/?recarga=1', { replace: true });
+          navigate(withTenantParam('/?recarga=1'), { replace: true });
         }, 2000);
       }
     }

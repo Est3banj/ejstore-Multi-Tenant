@@ -1,14 +1,15 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { withTenantParam } from '../utils/tenantUrl';
 
 const DesktopNav = () => {
   const { role } = useAuthStore();
   const location = useLocation();
 
-  const isActive = (path: string): boolean => location.pathname === path;
+  const isActive = (path: string): boolean => location.pathname === withTenantParam(path).split(/[?#]/)[0];
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string | null): void => {
-    if (location.pathname === '/') {
+    if (isActive('/')) {
       e.preventDefault();
       if (targetId) {
         const element = document.getElementById(targetId);
@@ -24,7 +25,7 @@ const DesktopNav = () => {
   return (
     <div className="hidden md:flex items-center space-x-6">
       <Link
-        to="/"
+        to={withTenantParam('/')}
         onClick={(e) => handleNavClick(e, null)}
         className={`px-4 py-2 rounded-lg transition-all ${
           isActive('/') && !location.hash
@@ -35,14 +36,14 @@ const DesktopNav = () => {
         Inicio
       </Link>
       <Link
-        to="/#categorias"
+        to={withTenantParam('/#categorias')}
         onClick={(e) => handleNavClick(e, 'categorias')}
         className="px-4 py-2 rounded-lg text-white/80 hover:text-white hover:bg-white/5 transition-all"
       >
         Categorías
       </Link>
       <Link
-        to="/#servicios"
+        to={withTenantParam('/#servicios')}
         onClick={(e) => handleNavClick(e, 'servicios')}
         className="px-4 py-2 rounded-lg text-white/80 hover:text-white hover:bg-white/5 transition-all"
       >

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuthStore } from '../../store/authStore';
 import { getRecharges } from '../../services/firestore';
@@ -27,7 +27,7 @@ const isWompi = (recharge: Recharge) => recharge.provider === 'wompi' || recharg
 // ─── Component ────────────────────────────────────────────────────────────
 const Recharges = () => {
   const { tenant, userTenantId } = useApp();
-  const { adminUser } = useAuthStore();
+  const { user } = useAuthStore();
   const tenantId = tenant?.id || userTenantId;
 
   // ── State ──────────────────────────────────────────────────────────────
@@ -49,11 +49,7 @@ const Recharges = () => {
   const [detailTarget, setDetailTarget] = useState<Recharge | null>(null);
 
   // ── Load ────────────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (tenantId) loadRecharges();
-  }, [tenantId]);
-
-  const loadRecharges = async () => {
+  const loadRecharges = useCallback(async () => {
     if (!tenantId) return;
     setLoading(true);
     try {
@@ -69,7 +65,11 @@ const Recharges = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (tenantId) loadRecharges();
+  }, [tenantId, loadRecharges]);
 
   // ── Search + Filter ────────────────────────────────────────────────────
   const filtered = useMemo(() => {
@@ -96,20 +96,20 @@ const Recharges = () => {
 
   // ── Actions ────────────────────────────────────────────────────────────
   const handleApprove = async (r: Recharge) => {
-    if (!tenantId || !adminUser?.email) return;
+    if (!tenantId || !user?.email) return;
     setProcessing(r.id);
     try {
       await customAdminCallable('processRecharge', { rechargeId: r.id, action: 'approve' });
       await loadRecharges();
-    } catch (e: any) {
-      alert('Error al aprobar: ' + (e.message || 'desconocido'));
+    } catch (e) {
+      alert('Error al aprobar: ' + (e instanceof Error ? e.message : 'desconocido'));
     } finally {
       setProcessing(null);
     }
   };
 
   const handleReject = async () => {
-    if (!rejectTarget || !tenantId || !adminUser?.email) return;
+    if (!rejectTarget || !tenantId || !user?.email) return;
     setRejecting(true);
     setProcessing(rejectTarget.id);
     try {
@@ -119,8 +119,8 @@ const Recharges = () => {
       });
       setRejectTarget(null);
       await loadRecharges();
-    } catch (e: any) {
-      alert('Error al rechazar: ' + (e.message || 'desconocido'));
+    } catch (e) {
+      alert('Error al rechazar: ' + (e instanceof Error ? e.message : 'desconocido'));
     } finally {
       setRejecting(false);
       setProcessing(null);
@@ -131,8 +131,8 @@ const Recharges = () => {
     setProcessing(r.id);
     setVerifyMsg(null);
     try {
-      const res = await customAdminCallable('checkRechargePayment', { rechargeId: r.id });
-      const d = res.data as any;
+      const res = await customAdminCallable<{ found?: boolean; processed?: boolean; status?: string; message?: string }>('checkRechargePayment', { rechargeId: r.id });
+      const d = res.data;
       let msg: string, type: 'ok' | 'waiting' | 'error';
       if (d.found || d.processed) {
         msg = d.status === 'approved'
@@ -145,8 +145,8 @@ const Recharges = () => {
       }
       setVerifyMsg({ id: r.id, msg, type });
       await loadRecharges();
-    } catch (e: any) {
-      setVerifyMsg({ id: r.id, msg: 'Error: ' + (e.message || 'desconocido'), type: 'error' });
+    } catch (e) {
+      setVerifyMsg({ id: r.id, msg: 'Error: ' + (e instanceof Error ? e.message : 'desconocido'), type: 'error' });
     } finally {
       setProcessing(null);
       setTimeout(() => setVerifyMsg(null), 6000);
@@ -298,7 +298,8 @@ const Recharges = () => {
                   {/* Right: amount + actions */}
                   <div className="flex items-center gap-3 sm:gap-4 ml-12 sm:ml-0">
                     <div className="text-right">
-                      {isWompi(recharge) ? <WompiAmounts amount={recharge.amount} feeQuote={recharge.feeQuote} status={recharge.status} environment={recharge.environment} /> : <p className="text-xl font-bold text-yellow-400">{formatAmount(recharge.amount)}</p>}
+                      {isWompi(recharge) ? <WompiAmounts amount={recharge.amount} feeQuote={recharge.feeQuote} status={recharge.status} environment={recharge.environment} />
+                        : <p className="text-xl font-bold text-yellow-400">{formatAmount(recharge.amount)}</p>}
                       <p className={`text-[11px] font-medium ${
                         recharge.status === 'pending' ? 'text-yellow-500' :
                          recharge.status === 'sandbox_approved' ? 'text-blue-400' : recharge.status === 'approved' ? 'text-green-500' : 'text-red-500'
@@ -428,7 +429,8 @@ const Recharges = () => {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-gray-900/50 rounded-xl p-3">
                     <p className="text-gray-500 text-xs mb-1">Monto</p>
-                    {isWompi(detailTarget) ? <WompiAmounts amount={detailTarget.amount} feeQuote={detailTarget.feeQuote} status={detailTarget.status} environment={detailTarget.environment} /> : <p className="text-white font-bold text-lg">{formatAmount(detailTarget.amount)}</p>}
+                    {isWompi(detailTarget) ? <WompiAmounts amount={detailTarget.amount} feeQuote={detailTarget.feeQuote} status={detailTarget.status} environment={detailTarget.environment} />
+                      : <p className="text-white font-bold text-lg">{formatAmount(detailTarget.amount)}</p>}
                   </div>
                   <div className="bg-gray-900/50 rounded-xl p-3">
                     <p className="text-gray-500 text-xs mb-1">Estado</p>

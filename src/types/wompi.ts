@@ -22,6 +22,7 @@ export interface WompiCheckoutResponse {
   widgetConfig?: WompiWidgetConfig; // Optional only for older API compatibility.
   environment?: 'test' | 'prod';
   feeQuote?: WompiFeeQuote;
+  resumeOnly?: boolean;
 }
 
 export interface WompiWidgetResult {
@@ -37,3 +38,4 @@ declare global {
     WidgetCheckout?: new (config: WompiWidgetConfig) => WompiWidget;
   }
 }
+export const formatWompiAmount = (amount: number) => `$${amount.toLocaleString('es-CO')} COP`;

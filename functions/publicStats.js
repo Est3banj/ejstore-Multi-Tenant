@@ -47,7 +47,7 @@ async function countRechargesThisMonthUtc() {
  * Public stats for landing social proof. auth: 'none' (registry).
  * @returns {Promise<{ rechargesThisMonth: number }>}
  */
-async function getPublicStats(_data, _context) {
+async function getPublicStats() {
   const now = Date.now();
 
   if (statsCache && now < statsCache.expiresAt) {

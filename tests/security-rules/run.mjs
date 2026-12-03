@@ -7,7 +7,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectId, host, port, readBaseline, rulesHash } from './baseline.mjs';
 
-assert.ok(process.argv.slice(2).every((arg) => ['--diagnostic-denial', '--baseline'].includes(arg)));
+assert.ok(process.argv.slice(2).every((arg) => ['--diagnostic-denial', '--baseline', '--tickets', '--membership', '--recharges'].includes(arg)));
+const recharges = process.argv.includes('--recharges');
+assert.ok(!recharges || process.argv.length === 3, '--recharges must run alone');
+const membership = process.argv.includes('--membership');
+assert.ok(!membership || process.argv.length === 3, '--membership cannot be combined with other modes');
+const tickets = process.argv.includes('--tickets');
+assert.ok(!tickets || process.argv.length === 3, '--tickets cannot be combined with historical modes');
 const diagnostic = process.argv.includes('--diagnostic-denial');
 const baseline = diagnostic || process.argv.includes('--baseline');
 await readBaseline();
@@ -64,9 +70,9 @@ try {
   assert.equal(version.status, 0, 'Firebase CLI version check failed');
   assert.equal(version.stdout.trim(), '15.15.0', 'Use the audited Firebase CLI 15.15.0');
   console.log(`Historical fixture SHA-256: ${rulesHash}; CLI ${version.stdout.trim()}; Node ${process.version}`);
-  console.log(baseline ? 'Mode: historical characterization (NOT a security gate)' : 'Mode: CONTRACT candidate (in-memory rules, active rules unchanged)');
+  console.log(recharges ? 'Mode: active recharge rules (local emulator only)' : membership ? 'Mode: active customer membership rules (local emulator only)' : tickets ? 'Mode: active ticket rules (local emulator only)' : baseline ? 'Mode: historical characterization (NOT a security gate)' : 'Mode: CONTRACT candidate (in-memory rules, not published)');
   const command = [process.execPath, '--test', '--test-concurrency=1',
-    '--test-timeout=45000', '--test-reporter=tap', join(packageDir, baseline ? 'accounts.test.mjs' : 'candidate.test.mjs')]
+    '--test-timeout=45000', '--test-reporter=tap', join(packageDir, recharges ? 'recharges.test.mjs' : membership ? 'membership.test.mjs' : tickets ? 'tickets.test.mjs' : baseline ? 'accounts.test.mjs' : 'candidate.test.mjs')]
     .map((arg) => `'${arg.replaceAll("'", "'\\''")}'`).join(' ');
   child = spawn('firebase', ['emulators:exec', '--only', 'firestore',
     '--project', projectId, '--config', config, '--non-interactive', command], {

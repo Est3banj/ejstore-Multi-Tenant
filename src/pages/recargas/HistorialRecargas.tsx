@@ -6,6 +6,7 @@ import { getRechargeHistory, checkRechargePayment } from '../../services/marketp
 import { customCallable, customAdminCallable } from '../../services/apiClient';
 import { WompiPaymentOption } from '../../components/WompiPaymentOption';
 import { WompiAmounts, type WompiFeeQuote } from '../../components/WompiAmounts';
+import type { LucideIcon } from 'lucide-react';
 import {
   Clock,
   CheckCircle,
@@ -32,9 +33,10 @@ interface Recharge {
   provider?: string;
   feeQuote?: WompiFeeQuote;
   environment?: string | null;
+  reconciliationRequired?: boolean;
 }
 
-const statusConfig: Record<string, { label: string; color: string; icon: any }> = {
+const statusConfig: Record<string, { label: string; color: string; icon: LucideIcon }> = {
   sandbox_approved: { label: 'Prueba aprobada (sin saldo real)', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20', icon: CheckCircle },
   pending: { label: 'Pendiente', color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', icon: Clock },
   approved: { label: 'Aprobada', color: 'bg-green-500/10 text-green-400 border-green-500/20', icon: CheckCircle },
@@ -42,11 +44,11 @@ const statusConfig: Record<string, { label: string; color: string; icon: any }> 
   failed: { label: 'Fallida', color: 'bg-red-500/10 text-red-400 border-red-500/20', icon: AlertCircle },
 };
 
-const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element => {
-  const { role, user: clientUser, adminUser, initialized, loading: authLoading } = useAuthStore();
-  const user = panel ? adminUser : clientUser;
+const HistorialRecargas = (): JSX.Element => {
+  const { role, user, initialized, loading: authLoading } = useAuthStore();
   const tenantId = useTenantStore(state => state.tenant?.id);
-  const scope = `${user?.uid || ''}:${tenantId || ''}:${panel}:${panel ? role || '' : ''}`;
+  const supportPhone = useTenantStore(state => state.tenant?.whatsappNumber)?.replace(/\D/g, '');
+  const scope = `${user?.uid || ''}:${tenantId || ''}:${role || ''}`;
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const request = useRef(0);
@@ -58,7 +60,6 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
   const returned = !!returnReference;
   const returnedRecharge = recharges.find(item => item.id === returnReference && item.provider === 'wompi' && item.userId === user?.uid);
   const [loading, setLoading] = useState(true);
-  const [_verifyingId, _setVerifyingId] = useState<string | null>(null);
   const [showNameModal, setShowNameModal] = useState(false);
   const [selectedRecharge, setSelectedRecharge] = useState<Recharge | null>(null);
   const [customerName, setCustomerName] = useState('');
@@ -70,18 +71,19 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
     const sequence = ++request.current;
     if (!options?.silent) setLoading(true);
     try {
-      let result = await getRechargeHistory(panel);
+      let result = await getRechargeHistory(role === 'reseller');
       if (currentScope.current !== scope || request.current !== sequence) return;
       if (!result.success) throw new Error('History unavailable');
       const reference = new URLSearchParams(window.location.search).get('wompi_ref');
       const locator = new URLSearchParams(window.location.search).get('id');
       if (locator && /^[A-Za-z0-9_-]{1,128}$/.test(locator) && result.recharges.some(item =>
-        item.id === reference && item.provider === 'wompi' && item.status === 'pending' && item.tenantId === tenantId && item.userId === user.uid)) {
+        item.id === reference && item.provider === 'wompi' && item.tenantId === tenantId && item.userId === user.uid)) {
         // Redirect fields are untrusted locators, never financial evidence.
-        const verification = await (panel ? customAdminCallable : customCallable)<{ status: string }>('reconcileWompiPayment', { tenantId, rechargeId: reference, transactionId: locator });
+        const verification = await (role === 'reseller' ? customAdminCallable : customCallable)<{ status: string; verificationPending?: boolean }>('reconcileWompiPayment', { tenantId, rechargeId: reference, transactionId: locator });
         if (currentScope.current !== scope || request.current !== sequence) return;
+        if (verification.data.verificationPending) throw new Error('Verification incomplete');
         if (['approved', 'sandbox_approved', 'rejected'].includes(verification.data.status)) {
-          result = await getRechargeHistory(panel);
+          result = await getRechargeHistory(role === 'reseller');
           if (currentScope.current !== scope || request.current !== sequence) return;
           if (!result.success) throw new Error('History unavailable');
         }
@@ -93,13 +95,14 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
     } finally {
       if (currentScope.current === scope && request.current === sequence) setLoading(false);
     }
-  }, [user, tenantId, initialized, authLoading, panel, scope]);
+  }, [user, tenantId, initialized, authLoading, role, scope]);
 
   useEffect(() => {
+    const sequence = request;
     setHistoryError(false);
     setShowNameModal(false); setSelectedRecharge(null); setVerifyResult(null);
     void loadHistory();
-    return () => { request.current++; };
+    return () => { sequence.current++; };
   }, [loadHistory]);
 
   // L3 — refetch al volver la pestaña a visible: un cliente que deja el sitio
@@ -118,7 +121,7 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
   // settlement; a returned status is never used.
   useEffect(() => {
     if (!returned || !user || !initialized || authLoading ||
-        (returnedRecharge && returnedRecharge.status !== 'pending')) return;
+        (returnedRecharge?.status !== undefined && returnedRecharge.status !== 'pending')) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     let attempts = 0;
@@ -138,9 +141,10 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
     <button className="btn-secondary" onClick={() => window.dispatchEvent(new CustomEvent('openAuthModal', { detail: 'login' }))}>Iniciar sesión para ver mi recarga</button>
   </div>;
 
-  const returnMessage = historyError ? 'No pudimos consultar la confirmación. Usá Actualizar para reintentar.'
+  const returnMessage = historyError ? 'No pudimos consultar la confirmación. Usá Actualizar para reintentar. No repitas el pago.'
     : loading ? 'Consultando el estado de tu recarga…'
       : !returnedRecharge ? 'Consultá tus recargas en esta cuenta y tienda. Si no aparece el pago, usá Actualizar o contactá al comercio.'
+        : returnedRecharge.reconciliationRequired ? 'Hay otro pago aprobado que requiere revisión de soporte. No repitas el pago.'
         : returnedRecharge.status === 'sandbox_approved' ? 'Pago de prueba confirmado. No acredita saldo real.'
           : returnedRecharge.status === 'approved' ? 'Pago confirmado por el servidor. Recarga aprobada.'
             : ['rejected', 'failed'].includes(returnedRecharge.status) ? 'El pago no fue aprobado. No se acreditó saldo.'
@@ -163,7 +167,7 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
       const result = await checkRechargePayment({
         rechargeId: selectedRecharge.id,
         customerName: customerName.trim(),
-      }, panel);
+      }, role === 'reseller');
 
       if (result.found && result.status === 'approved') {
         setVerifyResult({ success: true, message: 'Recarga aprobada. Saldo actualizado.' });
@@ -175,8 +179,8 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
           message: result.message || 'No se encontró el pago. Verificá el nombre o contactanos por WhatsApp.',
         });
       }
-    } catch (err: any) {
-      setVerifyResult({ success: false, message: err.message || 'Error al verificar el pago' });
+    } catch (err) {
+      setVerifyResult({ success: false, message: err instanceof Error ? err.message : 'Error al verificar el pago' });
     } finally {
       setVerifying(false);
     }
@@ -269,7 +273,11 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
               </thead>
               <tbody>
                 {recharges.map((recharge) => {
-                  const status = statusConfig[recharge.status] || statusConfig.pending;
+                  const status = recharge.reconciliationRequired
+                    ? { ...statusConfig.pending, label: 'Revisión requerida', icon: AlertCircle }
+                    : historyError && recharge.id === returnReference
+                      ? { ...statusConfig.pending, label: 'Confirmación pendiente' }
+                      : statusConfig[recharge.status] || statusConfig.pending;
                   const StatusIcon = status.icon;
                   return (
                     <tr key={recharge.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
@@ -294,8 +302,8 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
                       </td>
                       <td className="py-4 text-right pr-4">
                         {recharge.provider === 'wompi' && recharge.status === 'pending' ? (
-                          <WompiPaymentOption amount={String(recharge.amount)} tenantId={recharge.tenantId} rechargeId={recharge.id} panel={panel} />
-                        ) : canVerify(recharge.status) ? (
+                          <WompiPaymentOption amount={String(recharge.amount)} tenantId={recharge.tenantId} rechargeId={recharge.id} panel={role === 'reseller'} />
+                         ) : recharge.provider !== 'wompi' && !recharge.id.startsWith('wompi_') && canVerify(recharge.status) ? (
                           <button
                             onClick={() => handleVerifyClick(recharge)}
                             className="flex items-center gap-1.5 px-3 py-1.5 bg-primary-600 hover:bg-primary-500 text-white rounded-lg text-xs font-medium transition-colors ml-auto"
@@ -410,11 +418,13 @@ const HistorialRecargas = ({ panel = false }: { panel?: boolean }): JSX.Element 
                           const msg = encodeURIComponent(
                             `Hola, hice una recarga de ${formatAmount(selectedRecharge.amount)} pero no se refleja. ID: ${selectedRecharge.id}.`
                           );
-                          window.open(`https://wa.me/57${selectedRecharge.customerPhone || '3101234567'}?text=${msg}`, '_blank');
+                          if (!supportPhone) return;
+                          window.open(`https://wa.me/${supportPhone}?text=${msg}`, '_blank');
                         }}
-                        className="w-full py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-medium transition-colors"
+                        disabled={!supportPhone}
+                        className="w-full py-2.5 bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors"
                       >
-                        Contactar por WhatsApp
+                        {supportPhone ? 'Contactar por WhatsApp' : 'WhatsApp no disponible'}
                       </button>
                     )}
                     <button

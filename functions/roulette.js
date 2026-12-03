@@ -2,21 +2,9 @@ const { admin, db } = require('./config');
 const { HttpsError } = require('./services/httpsError');
 const { sendTelegramAdminNotification } = require('./telegram');
 const { sendEmail } = require('./email');
+const { requireCustomerActorTenant, assertTenantScope } = require('./services/customerMembership');
 
 // ========== HELPERS ==========
-
-function selectPrize(prizes) {
-  const totalWeight = prizes.reduce((sum, p) => sum + p.probability, 0);
-  let random = Math.random() * totalWeight;
-  let cumulative = 0;
-  for (const prize of prizes) {
-    cumulative += prize.probability;
-    if (random <= cumulative) {
-      return prize;
-    }
-  }
-  return prizes[prizes.length - 1];
-}
 
 function hasStock(prize) {
   return prize.stock === undefined || prize.stock === null || prize.stock > 0;
@@ -77,6 +65,8 @@ async function notifyPrizeWon(data, context) {
   if (txn.customerId !== context.auth.uid) {
     throw new HttpsError('permission-denied', 'No tiene acceso a esta transacción');
   }
+
+  assertTenantScope(context, await requireCustomerActorTenant(context), txn.tenantId);
 
   if (txn.notified) {
     return { success: true, notified: true };
@@ -151,8 +141,11 @@ async function processSpin(data, context) {
     throw new HttpsError('invalid-argument', 'tenantId es requerido');
   }
 
+  assertTenantScope(context, await requireCustomerActorTenant(context), tenantId);
+
   try {
     const result = await db.runTransaction(async (transaction) => {
+      assertTenantScope(context, await requireCustomerActorTenant(context, transaction), tenantId);
       const customerRef = db.collection('customers').doc(uid);
       const spinDataRef = db.collection('customers').doc(uid).collection('spinData').doc('default');
       const configRef = db.collection('rouletteConfig').doc(tenantId);

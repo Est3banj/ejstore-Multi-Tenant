@@ -6,6 +6,7 @@ const {
   adminUpdateTicket,
 } = require('../../functions/accounts');
 const { getUserRoleHandler, createAdmin } = require('../../functions/auth');
+const { createTicket, closeTicket } = require('../../functions/tickets');
 const {
   loadCustomerBalance,
   createReseller,
@@ -80,6 +81,8 @@ const FN_REGISTRY = {
   createAccountWithProfiles: { auth: 'bearer', handler: createAccountWithProfiles },
   updateTicketCredentials: { auth: 'bearer', handler: updateTicketCredentials },
   adminUpdateTicket: { auth: 'bearer', handler: adminUpdateTicket },
+  createTicket: { auth: 'bearer', handler: createTicket },
+  closeTicket: { auth: 'bearer', handler: closeTicket },
   loadCustomerBalance: { auth: 'bearer', handler: loadCustomerBalance },
   createReseller: { auth: 'bearer', handler: createReseller },
   loadResellerBalance: { auth: 'bearer', handler: loadResellerBalance },

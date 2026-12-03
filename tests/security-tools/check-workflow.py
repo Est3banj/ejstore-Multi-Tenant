@@ -48,32 +48,43 @@ for step in job["steps"]:
     gates.extend(re.findall(r"^node tests/security-rules/manual-validation.mjs (\w+)$", script, re.M))
     for line in script.splitlines():
         if line.startswith("npm "):
-            assert re.fullmatch(r"npm ci --prefix tests/security-(tools|rules|frontend|p0) --ignore-scripts --no-audit --no-fund", line)
-            installs.append(line.split()[3])
-assert gates == ["candidate", "handlers", "frontend", "runtime", "readiness"]
+            if line == "npm run validate:vercel":
+                continue
+            assert re.fullmatch(r"npm ci(?: --prefix (?:tests/security-(?:tools|rules|frontend|p0)|api|functions))? --ignore-scripts --no-audit --no-fund", line)
+            installs.append(line.split()[3] if "--prefix" in line else ".")
+assert gates == []  # The shared local/CI entry now owns the ordered source gates.
+assert sum(step.get("run") == "npm run validate:vercel" for step in job["steps"]) == 1
+runner = (root / "scripts/validate-vercel.mjs").read_text()
+for command in ["'run', 'typecheck'", "'run', 'test:api'", "tests/security-rules/run-backend.mjs", "tests/security-p0/run.mjs", "'membership'", "['tests/security-rules/manual-validation.mjs']"]:
+    assert command in runner, command
+assert not re.search(r"/Users/|/tmp/|\b(build|deploy|publish)\b", "\n".join(line for line in runner.splitlines() if not line.lstrip().startswith("//")), re.I)
 assert [step.get("run") for step in job["steps"] if step["name"].startswith("Committed API source preflight")] == [
     'node tests/security-rules/api-source-preflight.cjs --ref "$GITHUB_SHA" --root-directory .',
+]
+legacy_commands = [step.get("run", "") for step in job["steps"] if step["name"].startswith("Legacy ")]
+assert [step.get("run") for step in job["steps"] if step["name"].startswith("Locked API cold start")] == [
+    'node tests/security-rules/api-boot.cjs --ref "$GITHUB_SHA"',
 ]
 assert [step.get("run") for step in job["steps"] if step["name"] == "API source preflight regressions"] == [
     'node --test tests/security-rules/api-source-preflight.test.cjs',
 ]
-assert [step.get("run") for step in job["steps"] if step["name"].startswith("Locked API cold start")] == [
-    'node tests/security-rules/api-boot.cjs --ref "$GITHUB_SHA"',
+assert legacy_commands == [
+    "node tests/security-rules/legacy-link-ci.mjs",
 ]
-assert installs == ["tests/security-tools", "tests/security-rules", "tests/security-frontend", "tests/security-p0"]
-assert [step.get("run") for step in job["steps"] if step["name"] == "Frozen candidate source gate and explicit release NO-GO"] == [
-    'node tests/security-rules/release-source-ci.cjs',
-]
-assert sum(step.get("run") == "node tests/security-p0/run.mjs" for step in job["steps"]) == 1
+assert installs == ["tests/security-tools", "tests/security-rules", "tests/security-frontend", "tests/security-p0", ".", "api", "functions"]
 assert (root / "tests/security-rules/manual-validation.mjs").is_file()
 for package in installs:
     descriptor = json.loads((root / package / "package.json").read_text())
     lock = json.loads((root / package / "package-lock.json").read_text())
-    assert descriptor["devDependencies"] == lock["packages"][""]["devDependencies"]
+    assert descriptor.get("devDependencies", {}) == lock["packages"][""].get("devDependencies", {})
+    assert descriptor.get("dependencies", {}) == lock["packages"][""].get("dependencies", {})
     for name, entry in lock["packages"].items():
         if "resolved" in entry:
-            assert entry["resolved"].startswith("https://registry.npmjs.org/"), name
-            assert entry.get("integrity"), name
+            if package == "." and entry["resolved"] == "src/dataconnect-generated":
+                assert entry.get("link") is True
+            else:
+                assert entry["resolved"].startswith("https://registry.npmjs.org/"), name
+                assert entry.get("integrity"), name
 tools = json.loads((root / "tests/security-tools/package-lock.json").read_text())
 assert tools["packages"]["node_modules/firebase-tools"]["version"] == "15.15.0"
 assert "test:baseline" not in text and "diagnostic:denial" not in text
@@ -98,7 +109,24 @@ assert artifact["steps"][5]["uses"] == "actions/upload-artifact@v4"
 assert artifact["steps"][5]["with"]["path"] == "evidence/"
 assert artifact["steps"][5]["with"]["if-no-files-found"] == "error"
 assert not re.search(r"\b(deploy|publish|pull|promote|rollback)\b", "\n".join(s.get("run", "") for s in artifact["steps"]), re.I)
-assert {p.name for p in path.parent.glob("*.yml")} == {"security-compatibility.yml", "ci-cd.yml"}
+assert len(artifact["steps"]) == 6
+assert [step.get("uses") for step in artifact["steps"]] == [
+    "actions/checkout@v4", None, "actions/checkout@v4", "actions/setup-node@v4",
+    None, "actions/upload-artifact@v4",
+]
+assert [set(step) for step in artifact["steps"]] == [
+    {"name", "uses", "with"}, {"name", "env", "run"}, {"name", "uses", "with"},
+    {"name", "uses", "with"}, {"name", "env", "run"}, {"name", "uses", "with"},
+]
+assert artifact["steps"][5]["with"] == {
+    "name": "linux-api-ca87-${{ github.run_id }}-${{ github.run_attempt }}",
+    "path": "evidence/", "if-no-files-found": "error", "retention-days": "14",
+}
+for step in artifact["steps"]:
+    if "run" in step:
+        subprocess.run(["bash", "-n"], input=step["run"], text=True, check=True)
+assert {p.name for p in path.parent.glob("*.yml")} == {"security-compatibility.yml", "ci-cd.yml", "ci.yml", "cd.yml"}
+assert not list(path.parent.glob("*.yaml")), "Unreviewed workflow extension"
 legacy = yaml.load((path.parent / "ci-cd.yml").read_text(), Loader=yaml.BaseLoader)
 assert set(legacy) == {"name", "on", "permissions", "jobs"}
 assert legacy["on"] == {"workflow_dispatch": ""}
@@ -109,5 +137,34 @@ assert legacy["jobs"]["deprecated"] == {
         "name": "Explain supported validation",
         "run": "printf '%s\\n' 'Legacy publication is disabled. Use Manual security and compatibility (no release) for source validation.'"}]}
 config = json.loads((root / "vercel.json").read_text())
-assert config["git"]["deploymentEnabled"] == {"main": False, "feature/landing-page": False}
-print("PASS: manual-only YAML, read-only permissions, four isolated locks, five gates + P0, no release commands, Bash syntax")
+assert config["git"]["deploymentEnabled"] == {
+    "main": False, "feature/landing-page": False, "ops/reconcile-delivery-d3c8d39": False,
+}
+for workflow_path in (root / '.github/workflows').glob('*.yml'):
+    if workflow_path == path:
+        continue  # Both jobs and dispatch inputs were checked explicitly above.
+    other = yaml.load(workflow_path.read_text(), Loader=yaml.BaseLoader)
+    assert other['on'] == {'workflow_dispatch': ''}, workflow_path
+    assert other['permissions'] == {'contents': 'read'}, workflow_path
+    for other_job in other['jobs'].values():
+        for step in other_job['steps']:
+            script = step.get('run', '')
+            subprocess.run(['bash', '-n'], input=script, text=True, check=True)
+            assert not re.search(r'secrets\s*\.|\|\|\s*true|npm run build|firebase deploy|vercel deploy|emulators:start', script), workflow_path
+            assert not re.search(r'action-hosting-deploy|setup-firebase', step.get('uses', '')), workflow_path
+ci = yaml.load((root / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
+ci_commands = [step.get('run') for job in ci['jobs'].values() for step in job['steps']]
+assert 'npm run lint' in ci_commands
+assert 'npm --prefix functions run lint' in ci_commands
+package = json.loads((root / 'package.json').read_text())
+assert package['scripts']['test:e2e'] == 'node scripts/e2e-gate.mjs'
+assert 'cypress' not in package.get('dependencies', {})
+assert 'cypress' not in package.get('devDependencies', {})
+root_lock = json.loads((root / 'package-lock.json').read_text())
+assert not any(name == 'node_modules/cypress' or name.startswith('node_modules/@cypress/') for name in root_lock['packages'])
+for alias in ['test:e2e:open', 'test:e2e:staging', 'test:e2e:production']:
+    assert package['scripts'][alias] == 'npm run diagnostic:e2e:frozen'
+assert package['scripts']['diagnostic:e2e:frozen'].startswith('node -e ')
+assert 'console.log(' in package['scripts']['diagnostic:e2e:frozen']
+assert 'scripts/vercel-source-boundary.mjs' in runner
+print("PASS: four manual-only workflows, exact source/historical jobs, seven locks, shared Vercel source gate + legacy, quarantined Git branches, Bash syntax")

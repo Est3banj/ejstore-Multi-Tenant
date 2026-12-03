@@ -16,17 +16,14 @@ vi.mock('../services/firestore', () => ({ getRecharges: vi.fn(async () => [
   { id: 'wompi_test', tenantId: 'a', status: 'sandbox_approved', amount: 10000, customerName: 'Sandbox Customer', createdAt: new Date() },
   { id: 'legacy_qr', tenantId: 'a', status: 'pending', amount: 10000, customerName: 'QR Customer', createdAt: new Date() },
 ]) }));
-vi.mock('../store/authStore', () => {
-  const state = { user: { uid: 'owner' }, customer: { uid: 'owner', phone: '3001234567', balance: 0 }, role: null };
-  return { useAuthStore: () => state };
-});
+vi.mock('../store/authStore', () => ({ useAuthStore: () => ({ user: { uid: 'owner' }, customer: { phone: '3001234567', balance: 0 }, role: 'client' }) }));
 vi.mock('../store', () => ({ useTenantStore: (selector: (s: unknown) => unknown) => selector({ tenant: { id: 'a' } }) }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 
 const callable = vi.mocked(customCallable);
 beforeEach(() => {
   vi.clearAllMocks();
-  callable.mockImplementation(async (name: string, data: any) => ({ data: name === 'getWompiAvailability' ? { enabled: true, environment: 'test' }
+  callable.mockImplementation(async (name: string, data?: { rechargeId?: string }) => ({ data: name === 'getWompiAvailability' ? { enabled: true, environment: 'test' }
     : name === 'getRechargeHistory' ? { recharges: [] }
       : name === 'getWompiConfig' ? { enabled: false, environment: 'test', publicKey: '' }
         : name === 'getWompiQuote' ? { quoteHash: 'a'.repeat(64), feeQuote: { version: 1, currency: 'COP', baseAmount: 10000, processingFee: 0, totalAmount: 10000 } }
@@ -89,6 +86,69 @@ describe('optional tenant Wompi UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continuar con Transferencia/ }));
     expect(screen.getByAltText('QR de pago')).toBeVisible();
   });
+  it.each([
+    ['unauthenticated', 'Volvé a iniciar sesión para consultar Wompi.'],
+    ['permission-denied', 'No pudimos consultar Wompi para tu cuenta en esta tienda. Revisá la tienda seleccionada o volvé a iniciar sesión.'],
+  ])('shows a safe recovery action for %s instead of treating it as disabled', async (code, message) => {
+    callable.mockImplementation(async (name: string) => {
+      if (name === 'getWompiAvailability') throw Object.assign(new Error('SYNTHETIC_PRIVATE_DETAIL'), { code: `functions/${code}` });
+      return { data: { recharges: [] } } as never;
+    });
+    render(<RechargeModal onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByText(message)).toBeVisible());
+    expect(screen.getByRole('radio', { name: /QR \/ BRE-B/ })).toBeChecked();
+    expect(screen.queryByText(/SYNTHETIC_PRIVATE_DETAIL/)).toBeNull();
+    expect(screen.queryByRole('radio', { name: /Wompi/ })).toBeNull();
+  });
+  it.each([['disabled', 'focus'], ['error', 'visibilitychange']])('refreshes %s availability on %s after admin enables Wompi', async (initial, event) => {
+    let enabled = false;
+    callable.mockImplementation(async (name: string) => {
+      if (name !== 'getWompiAvailability') return { data: { recharges: [] } } as never;
+      if (!enabled && initial === 'error') throw new Error('Synthetic unavailable');
+      return { data: { enabled, ...(enabled ? { environment: 'prod' } : {}) } } as never;
+    });
+    render(<RechargeModal onClose={() => {}} />);
+    await screen.findByRole('button', { name: /Transferencia BRE-B/ });
+    await waitFor(() => expect(screen.queryByText('Consultando otros métodos de pago…')).toBeNull());
+    expect(screen.queryByRole('radio', { name: /Wompi/ })).toBeNull();
+    enabled = true;
+    fireEvent(event === 'focus' ? window : document, new Event(event));
+    expect(await screen.findByRole('radio', { name: /Wompi/ })).toBeVisible();
+    expect(screen.queryByText(/No se pudo consultar Wompi/)).toBeNull();
+    expect(screen.getByRole('radio', { name: /QR \/ BRE-B/ })).toBeChecked();
+    expect(callable.mock.calls.filter(([name]) => name === 'getWompiAvailability')).toHaveLength(2);
+    expect(callable.mock.calls.some(([name]) => ['getWompiQuote', 'createWompiCheckout', 'createRechargeRequest'].includes(name))).toBe(false);
+  });
+  it('explains pending membership beside QR without claiming a transfer can fix enrollment', async () => {
+    callable.mockImplementation(async (name: string) => {
+      if (name === 'getWompiAvailability') throw Object.assign(new Error('SYNTHETIC_PRIVATE_DETAIL'), {
+        code: 'functions/failed-precondition', details: { code: 'MEMBRESIA_PENDIENTE' },
+      });
+      return { data: { recharges: [] } } as never;
+    });
+    render(<RechargeModal onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByText(/Contactá con soporte antes de transferir dinero/)).toBeVisible());
+    expect(screen.queryByText(/Podés seguir usando QR/)).toBeNull();
+    expect(screen.queryByText(/SYNTHETIC_PRIVATE_DETAIL/)).toBeNull();
+    expect(screen.queryByRole('radio', { name: /Wompi/ })).toBeNull();
+    expect(callable.mock.calls.every(([name]) => ['getRechargeHistory', 'getWompiAvailability'].includes(name))).toBe(true);
+  });
+  it('deduplicates availability focus/visibility reads and leaves an available option intact', async () => {
+    let resolve!: (value: { data: { enabled: boolean; environment: string } }) => void;
+    callable.mockImplementation(() => new Promise(done => { resolve = done; }));
+    const { unmount } = render(<WompiPaymentOption amount="10000" tenantId="a" />);
+    fireEvent(window, new Event('focus'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(callable).toHaveBeenCalledTimes(1);
+    await act(async () => resolve({ data: { enabled: true, environment: 'prod' } }));
+    expect(screen.getByRole('button', { name: 'Ver total' })).toBeVisible();
+    fireEvent(window, new Event('focus'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(callable).toHaveBeenCalledTimes(1);
+    unmount();
+    fireEvent(window, new Event('focus'));
+    expect(callable).toHaveBeenCalledTimes(1);
+  });
   it('admin fee opt-in belongs only to selected environment; switching tenant resets to merchant default', async () => {
     const { rerender } = render(<WompiSettings tenantId="a" />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Wompi' })).not.toBeDisabled());
@@ -117,6 +177,7 @@ describe('optional tenant Wompi UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /Transferencia BRE-B/ }));
     expect(screen.getByAltText('QR de pago')).toHaveAttribute('src', '/fixture-qr.png');
     expect(screen.getByText('SYNTHETIC-BREB')).toBeInTheDocument();
+    expect(screen.queryByText(/pagos de prueba/)).toBeNull();
   });
   it('renders a read-only opt-in quote and never creates pending state through preview', async () => {
     render(<WompiPaymentOption amount="10000" tenantId="a" />);
@@ -126,8 +187,20 @@ describe('optional tenant Wompi UI', () => {
     expect(callable).toHaveBeenCalledWith('getWompiQuote', { tenantId: 'a', amount: 10000 });
     expect(callable.mock.calls.filter(([name]) => name === 'createWompiCheckout')).toHaveLength(0);
     expect(screen.getByText('Prueba')).toBeVisible();
-    expect(screen.getByText(/los pagos de prueba no acreditan saldo real/).closest('details')).not.toHaveAttribute('open');
+    expect(screen.getByText(/Los pagos de prueba no acreditan saldo real/).closest('details')).not.toHaveAttribute('open');
     expect(document.querySelector('script[src*="wompi"]')).toBeNull();
+  });
+  it.each(['prod', undefined])('does not describe a real or unspecified Wompi environment (%s) as a test payment', async environment => {
+    callable.mockImplementation(async (name: string) => ({ data: name === 'getWompiAvailability' ? { enabled: true, environment }
+      : { quoteHash: 'a'.repeat(64), environment, feeQuote: { version: 1, currency: 'COP', baseAmount: 10000, processingFee: 1512, totalAmount: 11512 } } }) as never);
+    render(<WompiPaymentOption amount="10000" tenantId="a" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver total' }));
+    await screen.findByRole('button', { name: /Continuar a Wompi por/ });
+    expect(screen.queryByText('Prueba')).toBeNull();
+    expect(screen.queryByText(/pagos de prueba/)).toBeNull();
+    expect(screen.getByLabelText('Detalle de importes Wompi')).toHaveTextContent('Total a pagar:');
+    expect(screen.getByText(/Consultar el total no realiza cobros/)).toHaveTextContent('los cargos no se suman al saldo');
+    expect(callable.mock.calls.filter(([name]) => name === 'createWompiCheckout')).toHaveLength(0);
   });
   it('invalid amounts do not create an intent', async () => {
     render(<WompiPaymentOption amount="1000.50" tenantId="a" />);
@@ -154,12 +227,12 @@ describe('optional tenant Wompi UI', () => {
   });
   it('resumes pending payment with only owned recharge ID; does not accept a new browser price', async () => {
     const original = callable.getMockImplementation()!;
-    callable.mockImplementation(async (name: string, data: any) => name === 'getRechargeHistory'
+    callable.mockImplementation(async (name: string, data?: { rechargeId?: string }) => name === 'getRechargeHistory'
       ? { data: { recharges: [{ id: 'wompi_synthetic', provider: 'wompi', userId: 'owner', tenantId: 'a', status: 'pending', amount: 10000 }] } } as never
       : original(name, data));
     render(<WompiPaymentOption amount="999999" tenantId="a" rechargeId="wompi_synthetic" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Retomar pago Wompi' }));
-    await screen.findByRole('button', { name: /Continuar a Wompi por/ });
+    await screen.findByRole('button', { name: 'Consultar estado del pago' });
     expect(callable).toHaveBeenCalledWith('createWompiCheckout', { tenantId: 'a', rechargeId: 'wompi_synthetic' });
   });
   it('admin saves keys only through private API; fields are passwords and cleared after saving', async () => {

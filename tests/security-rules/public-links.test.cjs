@@ -44,6 +44,7 @@ function fixture(overrides = {}, fail = false) {
   const db = { collection: ref, runTransaction: async fn => fn({
     get: r => r.get(), create: (r, data) => { assert.ok(!records[r.path]); records[r.path] = data; writes.push({ path: r.path, data }); },
     update: (r, data) => update(r.path, data), set: (r, data) => { records[r.path] = data; },
+    delete: r => { delete records[r.path]; },
   }) };
   return { records, calls, writes, db, ...createPublicLinkHandlers(db, () => now) };
 }
@@ -101,20 +102,32 @@ test('real single and bulk purchase writers produce resolvable links with exact 
     // Include a legacy no-profile account in bulk, exercising both assignment formats.
     if (bulk) f.records['services/s/accounts/legacy'] = { tenantId: 'a', status: 'available', credential };
     const config = { db: f.db, admin: { firestore: {
-      Timestamp: { now: () => new Date(now) }, FieldValue: { increment: n => ({ increment: n }) },
+      Timestamp: { now: () => Timestamp.fromMillis(now), fromMillis: Timestamp.fromMillis }, FieldValue: { increment: n => ({ increment: n }) },
     } } };
-    function load(file, overrides) {
+    const load = (file, overrides) => {
       const module = { exports: {} }, localRequire = createRequire(file);
       vm.runInThisContext(`(function(require,module,exports){${readFileSync(file, 'utf8')}\n})`, { filename: file })(
         name => Object.hasOwn(overrides, name) ? overrides[name] : localRequire(name), module, module.exports);
       return module.exports;
-    }
+    };
     const inventory = load(require.resolve('../../functions/services/inventoryService'), { '../config': config });
+    const membership = load(require.resolve('../../functions/services/customerMembership'), { '../config': config });
+    const idempotency = load(require.resolve('../../functions/services/idempotencyService'), { '../config': config });
     const purchase = load(require.resolve('../../functions/services/purchaseService'), {
       '../config': config, './inventoryService': inventory,
+      './customerMembership': membership,
       './notificationService': { sendPurchaseNotifications: async () => {} },
-      './monitoring': new Proxy({}, { get: () => async () => {} }), './idempotencyService': {},
+      './monitoring': new Proxy({}, { get: () => async () => {} }), './idempotencyService': idempotency,
     });
+    if (!bulk) {
+      // The link writer fixture must satisfy real server-owned membership, never
+      // bypass it or initialize Admin using ambient machine credentials.
+      await assert.rejects(purchase.processPurchase({ serviceId: 's', tenantId: 'a', customerId: 'owner' }),
+        error => error.details?.code === 'MEMBRESIA_PENDIENTE');
+      assert.equal(f.records['customers/owner'].balance, 1000);
+      assert.equal(f.writes.length, 0);
+      f.records['users/owner'] = { customerTenantId: 'a' };
+    }
     const result = bulk
       ? await purchase.processBulkPurchase({ serviceId: 's', tenantId: 'a', resellerId: 'owner', quantity: 2 })
       : await purchase.processPurchase({ serviceId: 's', tenantId: 'a', customerId: 'owner' });

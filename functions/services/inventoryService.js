@@ -76,7 +76,7 @@ async function findAvailableProfiles(accounts) {
   return profileCandidates;
 }
 
-async function selectProfileInTransaction(transaction, profileCandidates) {
+async function selectProfileInTransaction(transaction, profileCandidates, tenantId) {
   for (const candidate of profileCandidates) {
     if (candidate.profileRef) {
       const [acctDoc, profDoc] = await Promise.all([
@@ -86,6 +86,9 @@ async function selectProfileInTransaction(transaction, profileCandidates) {
       if (!acctDoc.exists || !profDoc.exists) continue;
       const acctData = acctDoc.data();
       const profData = profDoc.data();
+      if (tenantId && ((acctData.tenantId && acctData.tenantId !== tenantId)
+          || (profData.tenantId && profData.tenantId !== tenantId))) throw new Error('PERMISSION_DENIED');
+      if (acctData.active === false || (acctData.status && acctData.status !== 'available')) continue;
       if ((acctData.availableProfiles || 0) > 0 && profData.status === 'available') {
         return {
           accountRef: candidate.accountRef,
@@ -99,7 +102,8 @@ async function selectProfileInTransaction(transaction, profileCandidates) {
       const acctDoc = await transaction.get(candidate.accountRef);
       if (!acctDoc.exists) continue;
       const acctData = acctDoc.data();
-      if (acctData.status === 'available' && (acctData.availableProfiles === undefined || acctData.availableProfiles > 0)) {
+      if (tenantId && acctData.tenantId && acctData.tenantId !== tenantId) throw new Error('PERMISSION_DENIED');
+      if (acctData.active !== false && acctData.status === 'available' && (acctData.availableProfiles === undefined || acctData.availableProfiles > 0)) {
         return {
           accountRef: candidate.accountRef,
           profileRef: null,
@@ -113,7 +117,8 @@ async function selectProfileInTransaction(transaction, profileCandidates) {
   return null;
 }
 
-async function createPublicLinks(serviceId, purchaseId, credentials, serviceName, resellerId = null, hasCodeExtraction = false, committedPurchase) {
+// The fifth positional argument is retained for existing callers, not authority.
+async function createPublicLinks(serviceId, purchaseId, credentials, serviceName, ...[, hasCodeExtraction = false, committedPurchase]) {
   const linkTokens = [];
   if (!hasCodeExtraction) return linkTokens;
 

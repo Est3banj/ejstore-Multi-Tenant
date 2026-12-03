@@ -1,8 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getResellers, createReseller, loadResellerBalance } from '../../services/marketplace';
 import { Users, UserPlus, DollarSign, Wallet, Phone, Percent, Activity, X, Loader, Eye, EyeOff } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { auth } from '../../services/firebase';
+import { isValidStrictAmount } from '../../utils/validation';
 
 interface Reseller {
   id: string;
@@ -12,7 +14,7 @@ interface Reseller {
   balance?: number;
   commissionPercent?: number;
   active?: boolean;
-  createdAt?: any;
+  createdAt?: Date | string | number | { toDate: () => Date } | { seconds: number };
   tenantId?: string;
 }
 
@@ -33,17 +35,14 @@ const AdminResellers = (): JSX.Element => {
   const [loadingBalanceTarget, setLoadingBalanceTarget] = useState<Reseller | null>(null);
   const [loadAmount, setLoadAmount] = useState('');
   const [loadingBalance, setLoadingBalance] = useState(false);
+  const balanceInFlight = useRef(false);
 
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ type, message });
     setTimeout(() => setToast(null), 4000);
   }, []);
 
-  useEffect(() => {
-    if (tenantId) loadResellers();
-  }, [tenantId]);
-
-  const loadResellers = async () => {
+  const loadResellers = useCallback(async () => {
     if (!tenantId) return;
     setLoading(true);
     setError(null);
@@ -57,7 +56,11 @@ const AdminResellers = (): JSX.Element => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (tenantId) void loadResellers();
+  }, [tenantId, loadResellers]);
 
   const totalResellers = resellers.length;
   const totalBalance = resellers.reduce((sum, r) => sum + (r.balance || 0), 0);
@@ -66,15 +69,33 @@ const AdminResellers = (): JSX.Element => {
   const handleCreateReseller = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!tenantId) return;
-    setCreating(true);
     const form = e.currentTarget;
     const formData = new FormData(form);
+    const password = (formData.get('password') as string) || '';
+    const commissionRaw = formData.get('commissionPercent');
+
+    if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
+      showToast('error', 'La contraseña debe tener mínimo 8 caracteres con letras y números');
+      return;
+    }
+
+    let commissionPercent = 0;
+    if (commissionRaw !== null && String(commissionRaw).trim() !== '') {
+      const parsedCommission = Number(commissionRaw);
+      if (!Number.isFinite(parsedCommission) || parsedCommission < 0 || parsedCommission > 100) {
+        showToast('error', 'La comisión debe estar entre 0 y 100');
+        return;
+      }
+      commissionPercent = parsedCommission;
+    }
+
+    setCreating(true);
     const data = {
       email: formData.get('email') as string,
-      password: formData.get('password') as string,
+      password,
       name: formData.get('name') as string,
       phone: formData.get('phone') as string,
-      commissionPercent: Number(formData.get('commissionPercent')) || 0,
+      commissionPercent,
     };
     try {
       await createReseller(data);
@@ -82,8 +103,8 @@ const AdminResellers = (): JSX.Element => {
       setCreateModalOpen(false);
       form.reset();
       await loadResellers();
-    } catch (err: any) {
-      const msg = err?.message || 'Error al crear subdistribuidor';
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error al crear subdistribuidor';
       showToast('error', msg);
     } finally {
       setCreating(false);
@@ -97,25 +118,37 @@ const AdminResellers = (): JSX.Element => {
   };
 
   const handleLoadBalance = async () => {
-    if (!loadingBalanceTarget) return;
+    if (!loadingBalanceTarget || balanceInFlight.current) return;
     const amount = Number(loadAmount);
-    if (amount < 1000) {
-      showToast('error', 'El monto mínimo es $1,000');
+    if (!isValidStrictAmount(loadAmount)) {
+      showToast('error', 'Monto inválido; debe ser un número entero (mínimo $1,000)');
       return;
     }
+    balanceInFlight.current = true;
     setLoadingBalance(true);
     try {
+      await auth.authStateReady();
+      if (!auth.currentUser) throw new Error('Debe iniciar sesión');
+      const key = `admin-reseller-load:${JSON.stringify([auth.currentUser.uid, loadingBalanceTarget.id, amount])}`;
+      let requestId = sessionStorage.getItem(key);
+      if (!requestId) {
+        requestId = crypto.randomUUID();
+        sessionStorage.setItem(key, requestId);
+      }
       const result = await loadResellerBalance({
         resellerId: loadingBalanceTarget.id,
-        amount,
+        amount, requestId, tenantId: tenantId ?? undefined,
       });
+      // Storage cleanup is postcommit housekeeping, never a financial error.
+      try { sessionStorage.removeItem(key); } catch (error) { console.warn('No se pudo limpiar la solicitud confirmada', error); }
+      setResellers(prev => prev.map(r => r.id === loadingBalanceTarget.id ? { ...r, balance: result.newBalance } : r));
       showToast('success', `Saldo cargado correctamente. Nuevo saldo: $${result.newBalance.toLocaleString()}`);
       setLoadModalOpen(false);
-      await loadResellers();
-    } catch (err: any) {
-      const msg = err?.message || 'Error al cargar saldo';
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error al cargar saldo';
       showToast('error', msg);
     } finally {
+      balanceInFlight.current = false;
       setLoadingBalance(false);
     }
   };
@@ -124,10 +157,10 @@ const AdminResellers = (): JSX.Element => {
     return `$${amount.toLocaleString()}`;
   };
 
-  const formatDate = (date: any) => {
+  const formatDate = (date: Reseller['createdAt']) => {
     if (!date) return '-';
-    if (date.toDate) return date.toDate().toLocaleDateString('es-CO');
-    if (date.seconds) return new Date(date.seconds * 1000).toLocaleDateString('es-CO');
+    if (typeof date === 'object' && 'toDate' in date) return date.toDate().toLocaleDateString('es-CO');
+    if (typeof date === 'object' && 'seconds' in date) return new Date(date.seconds * 1000).toLocaleDateString('es-CO');
     return new Date(date).toLocaleDateString('es-CO');
   };
 

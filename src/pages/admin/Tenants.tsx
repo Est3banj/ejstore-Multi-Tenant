@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
-import { collection, getDocs, deleteDoc, doc, query, orderBy, updateDoc } from 'firebase/firestore';
-import { adminDb as db } from '../../services/firebase';
-import { Plus, Trash2, ExternalLink, Loader2, Star, Search, Store } from 'lucide-react';
+import { collection, getDocs, doc, query, orderBy, updateDoc } from 'firebase/firestore';
+import { db } from '../../services/firebase';
+import { customCallable } from '../../services/apiClient';
+import { Plus, ExternalLink, Loader2, Star, Search, Store, X, Loader } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { buildStorePath } from '../../utils/storePaths';
+import { APP_ORIGIN } from '../../utils/originGuard';
 
 interface Tenant {
   id: string;
@@ -15,12 +18,63 @@ interface Tenant {
   isFeatured?: boolean;
 }
 
+const SUBDOMAIN_RE = /^[a-z0-9-]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const storefrontUrl = (id: string) => APP_ORIGIN + buildStorePath(id);
+
+const emptyTenantForm = () => ({
+  name: '',
+  subdomain: '',
+  primaryColor: '#E50914',
+  whatsappNumber: '',
+  contactEmail: '',
+});
+
+const validateTenantForm = (form: ReturnType<typeof emptyTenantForm>): string | null => {
+  const name = form.name.trim();
+  const subdomain = form.subdomain.trim();
+  if (!name) return 'El nombre es requerido';
+  if (!subdomain) return 'El subdomain es requerido';
+  if (subdomain.length < 3) return 'El subdomain debe tener al menos 3 caracteres';
+  if (!SUBDOMAIN_RE.test(subdomain)) {
+    return 'El subdomain solo puede contener letras minúsculas, números y guiones';
+  }
+  if (subdomain.startsWith('-') || subdomain.endsWith('-')) {
+    return 'El subdomain no puede empezar ni terminar con guion';
+  }
+  const contactEmail = form.contactEmail.trim();
+  if (contactEmail && !EMAIL_RE.test(contactEmail)) {
+    return 'El formato del email de contacto no es válido';
+  }
+  return null;
+};
+
+const tenantErrorMessage = (err: unknown): string => {
+  const code = (err as { code?: string })?.code?.replace(/^functions\//, '') || '';
+  const message = (err as { message?: string })?.message || '';
+  if (code === 'already-exists') return 'Ese subdomain ya existe';
+  if (code === 'permission-denied') return 'Solo el superadmin puede crear tiendas';
+  if (code === 'invalid-argument') return message || 'Datos inválidos';
+  return message || 'Error al crear la tienda';
+};
+
 const Tenants = (): JSX.Element => {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [togglingIds, setTogglingIds] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [form, setForm] = useState(emptyTenantForm());
+
+  const showToast = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 4000);
+  };
 
   useEffect(() => {
     loadTenants();
@@ -46,20 +100,43 @@ const Tenants = (): JSX.Element => {
     }
   };
 
-  const handleDelete = async (tenantId: string) => {
-    if (!confirm('¿Estás seguro de eliminar esta tienda?')) return;
-    
-    try {
-      await deleteDoc(doc(db, 'tenants', tenantId));
-      setTenants(tenants.filter(t => t.id !== tenantId));
-    } catch (err) {
-      console.error('Error deleting tenant:', err);
-      setError('Error al eliminar');
-    }
+  const openTenant = (tenantId: string) => {
+    window.open(storefrontUrl(tenantId), '_blank', 'noopener,noreferrer');
   };
 
-  const openTenant = (tenantId: string) => {
-    window.open(`/?v=${tenantId}`, '_blank');
+  const openCreate = () => {
+    setFormError(null);
+    setForm(emptyTenantForm());
+    setCreateOpen(true);
+  };
+
+  const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const validationError = validateTenantForm(form);
+    if (validationError) {
+      setFormError(validationError);
+      return;
+    }
+    setFormError(null);
+    setCreating(true);
+    const payload = {
+      name: form.name.trim(),
+      subdomain: form.subdomain.trim(),
+      primaryColor: form.primaryColor,
+      whatsappNumber: form.whatsappNumber.trim(),
+      contactEmail: form.contactEmail.trim(),
+    };
+    try {
+      await customCallable('createTenant', payload);
+      setTenants((prev) => [...prev, { id: payload.subdomain, ...payload, isFeatured: false }]);
+      setCreateOpen(false);
+      setForm(emptyTenantForm());
+      showToast('success', `Tienda creada. URL: ${storefrontUrl(payload.subdomain)}`);
+    } catch (err) {
+      setFormError(tenantErrorMessage(err));
+    } finally {
+      setCreating(false);
+    }
   };
 
   const toggleFeatured = async (tenantId: string) => {
@@ -92,7 +169,7 @@ const Tenants = (): JSX.Element => {
     return (
       t.name.toLowerCase().includes(q) ||
       t.subdomain.toLowerCase().includes(q) ||
-      (t.whatsappNumber || '').replace(/[\s\+]/g, '').includes(q.replace(/[\s\+]/g, '')) ||
+      (t.whatsappNumber || '').replace(/[\s+]/g, '').includes(q.replace(/[\s+]/g, '')) ||
       (t.contactEmail || '').toLowerCase().includes(q) ||
       t.id.toLowerCase().includes(q) ||
       (t.isFeatured && 'destacada'.includes(q))
@@ -109,17 +186,25 @@ const Tenants = (): JSX.Element => {
 
   return (
     <div className="p-8">
+      {toast && (
+        <div
+          className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 text-sm ${
+            toast.type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
         <h1 className="text-4xl font-bold gradient-text">Gestión de Tiendas</h1>
-        <a
-          href="https://console.firebase.google.com/u/0/project/ejstore-web/firestore/data/~2Ftenants"
-          target="_blank"
-          rel="noopener noreferrer"
+        <button
+          onClick={openCreate}
           className="btn-primary flex items-center space-x-2 shrink-0"
         >
           <Plus size={20} />
           <span>Nueva Tienda</span>
-        </a>
+        </button>
       </div>
 
       {error && (
@@ -158,7 +243,7 @@ const Tenants = (): JSX.Element => {
           {searchTerm ? (
             <>
               <Search size={40} className="mx-auto mb-4 opacity-30" />
-              <p>No se encontraron tiendas para "<span className="text-white/70">{searchTerm}</span>"</p>
+              <p>No se encontraron tiendas para &quot;<span className="text-white/70">{searchTerm}</span>&quot;</p>
               <button onClick={() => setSearchTerm('')} className="text-primary-400 hover:text-primary-300 text-sm mt-2">
                 Limpiar búsqueda
               </button>
@@ -167,7 +252,7 @@ const Tenants = (): JSX.Element => {
             <>
               <Store size={40} className="mx-auto mb-4 opacity-30" />
               <p>No hay tiendas creadas</p>
-              <p className="text-sm mt-1">Crea la primera desde Firebase Console</p>
+              <p className="text-sm mt-1">Crea la primera con el botón «Nueva Tienda»</p>
             </>
           )}
         </div>
@@ -264,19 +349,128 @@ const Tenants = (): JSX.Element => {
                         Ver tienda
                       </button>
                     </div>
-                    <button
-                      onClick={() => handleDelete(tenant.id)}
-                      className="p-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg transition-colors"
-                      title="Eliminar"
-                    >
-                      <Trash2 size={18} />
-                    </button>
                   </div>
                 </div>
               </motion.div>
             ))}
           </div>
         </>
+      )}
+
+      {/* Create Tenant Modal */}
+      {createOpen && (
+        <div
+          className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+          onClick={() => !creating && setCreateOpen(false)}
+        >
+          <div
+            className="glass-dark rounded-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-lg font-bold text-white">Nueva Tienda</h2>
+              <button
+                onClick={() => setCreateOpen(false)}
+                disabled={creating}
+                aria-label="Cerrar"
+                className="text-white/50 hover:text-white p-1 disabled:opacity-50"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {formError && (
+              <div
+                role="alert"
+                className="mb-4 p-3 bg-red-500/20 border border-red-500 text-red-400 rounded-lg text-sm"
+              >
+                {formError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreate} noValidate className="space-y-4">
+              <div>
+                <label htmlFor="tenant-name" className="block text-sm text-white/60 mb-1">Nombre *</label>
+                <input
+                  id="tenant-name"
+                  type="text"
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  className="input-field"
+                  placeholder="Nombre de la tienda"
+                />
+              </div>
+              <div>
+                <label htmlFor="tenant-subdomain" className="block text-sm text-white/60 mb-1">Subdomain *</label>
+                <input
+                  id="tenant-subdomain"
+                  type="text"
+                  value={form.subdomain}
+                  onChange={(e) => setForm((f) => ({ ...f, subdomain: e.target.value }))}
+                  className="input-field font-mono"
+                  placeholder="mi-tienda"
+                  autoComplete="off"
+                />
+                <p className="text-white/40 text-xs mt-1">
+                  {form.subdomain.trim()
+                    ? `La tienda quedará disponible en ${APP_ORIGIN}/tienda/${encodeURIComponent(form.subdomain.trim())}`
+                    : 'Mínimo 3 caracteres: letras minúsculas, números y guiones'}
+                </p>
+              </div>
+              <div>
+                <label htmlFor="tenant-color" className="block text-sm text-white/60 mb-1">Color primario</label>
+                <input
+                  id="tenant-color"
+                  type="color"
+                  value={form.primaryColor}
+                  onChange={(e) => setForm((f) => ({ ...f, primaryColor: e.target.value }))}
+                  className="mt-1 w-full h-10 rounded-lg bg-white/5 border border-white/10 cursor-pointer"
+                />
+              </div>
+              <div>
+                <label htmlFor="tenant-whatsapp" className="block text-sm text-white/60 mb-1">WhatsApp (opcional)</label>
+                <input
+                  id="tenant-whatsapp"
+                  type="text"
+                  value={form.whatsappNumber}
+                  onChange={(e) => setForm((f) => ({ ...f, whatsappNumber: e.target.value }))}
+                  className="input-field"
+                  placeholder="+57 300 000 0000"
+                />
+              </div>
+              <div>
+                <label htmlFor="tenant-contact-email" className="block text-sm text-white/60 mb-1">Email de contacto (opcional)</label>
+                <input
+                  id="tenant-contact-email"
+                  type="email"
+                  value={form.contactEmail}
+                  onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))}
+                  className="input-field"
+                  placeholder="contacto@ejemplo.com"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(false)}
+                  disabled={creating}
+                  className="flex-1 px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors text-sm disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="flex-1 px-4 py-2 bg-primary-500 hover:bg-primary-600 text-white rounded-lg transition-colors text-sm disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {creating ? <Loader className="w-4 h-4 animate-spin" /> : <Plus size={16} />}
+                  {creating ? 'Creando...' : 'Crear'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

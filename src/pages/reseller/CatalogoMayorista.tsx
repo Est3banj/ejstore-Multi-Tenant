@@ -2,12 +2,12 @@ import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useAuthStore } from '../../store/authStore';
 import { useEffectiveTenantId } from '../../store';
-import { adminDb } from '../../services/firebase';
 import { getWholesaleServices } from '../../services/firestore';
 import { getAvailableServiceStock, getResellerById, processBulkPurchase } from '../../services/marketplace';
 import ResellerPurchaseSuccessModal from './ResellerPurchaseSuccessModal';
 import ResellerPurchaseConfirmModal from './ResellerPurchaseConfirmModal';
 import { CATEGORIES } from '../../utils/constants';
+import type { ProcessBulkPurchaseResponse } from '../../types/marketplace';
 import {
   Wallet,
   Minus,
@@ -35,8 +35,8 @@ interface ServiceWithPrice {
 }
 
 const CatalogoMayorista = (): JSX.Element => {
-  const { adminUser } = useAuthStore();
-  const uid = adminUser?.uid || '';
+  const { user } = useAuthStore();
+  const uid = user?.uid || '';
   const tenantId = useEffectiveTenantId();
   const [services, setServices] = useState<ServiceWithPrice[]>([]);
   const [balance, setBalance] = useState(0);
@@ -47,8 +47,8 @@ const CatalogoMayorista = (): JSX.Element => {
     serviceName: string;
     quantity: number;
     purchaseId: string;
-    credentials: any[];
-    profiles?: any[];
+    credentials: ProcessBulkPurchaseResponse['credentials'];
+    profiles?: ProcessBulkPurchaseResponse['profiles'];
     linkTokens?: string[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,8 +65,8 @@ const CatalogoMayorista = (): JSX.Element => {
       setError(null);
       try {
         const [resellerData, svcs] = await Promise.all([
-          getResellerById(uid, adminDb),
-          getWholesaleServices(tenantId, adminDb),
+          getResellerById(uid),
+          getWholesaleServices(tenantId),
         ]);
 
         if (!active) return;
@@ -81,25 +81,25 @@ const CatalogoMayorista = (): JSX.Element => {
             const stock = await getAvailableServiceStock(svc.id, tenantId);
 
             let wholesalePrice: number;
-            if ((svc as any).wholesalePrice) {
-              wholesalePrice = (svc as any).wholesalePrice;
+            if (svc.wholesalePrice) {
+              wholesalePrice = svc.wholesalePrice;
             } else {
               const basePrice = svc.promotionalPrice || svc.price;
               wholesalePrice = Math.round(basePrice * (1 - comm / 100));
             }
 
-            const img = (svc as any).images?.[0] || (svc as any).image || '';
+            const img = svc.images?.[0] || svc.image || '';
 
             return {
               id: svc.id,
               name: svc.name,
               description: svc.description || '',
-              category: (svc as any).category || 'cuentas',
+              category: svc.category || 'cuentas',
               image: img,
               price: svc.price,
               promotionalPrice: svc.promotionalPrice,
               wholesalePrice,
-              terms: (svc as any).terms,
+              terms: svc.terms,
               stock,
               quantity: 1,
             };
@@ -156,8 +156,8 @@ const CatalogoMayorista = (): JSX.Element => {
         linkTokens: result.linkTokens || undefined,
       });
       setModalOpen(true);
-    } catch (err: any) {
-      setError(err.message || 'Error al procesar la compra');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al procesar la compra');
     } finally {
       setPurchasing(null);
     }
@@ -463,14 +463,14 @@ const CatalogoMayorista = (): JSX.Element => {
         /* Resultados de búsqueda */
         searchResults.length === 0 ? (
           <div className="text-center text-gray-500 py-8">
-            No hay servicios que coincidan con "<span className="text-gray-300">{search}</span>"
+            No hay servicios que coincidan con &quot;<span className="text-gray-300">{search}</span>&quot;
           </div>
         ) : (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-sm text-gray-400">
               <Search size={14} />
               <span>
-                {searchResults.length} resultado{searchResults.length !== 1 ? 's' : ''} para "<span className="text-gray-300">{search}</span>"
+                {searchResults.length} resultado{searchResults.length !== 1 ? 's' : ''} para &quot;<span className="text-gray-300">{search}</span>&quot;
               </span>
               <button
                 onClick={() => setSearch('')}

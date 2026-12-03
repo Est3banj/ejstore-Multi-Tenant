@@ -3,12 +3,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { sdk } from '../../tests/security-frontend/sdk-boundary';
-import { auth, adminAuth } from '../services/firebase';
+import { auth } from '../services/firebase';
 import { useAuthStore } from '../store/authStore';
 import { useTenantStore } from '../store/tenantStore';
 import { isCapabilityUrl } from '../services/analyticsPrivacy';
 import PublicAccountEntry from '../components/PublicAccountEntry';
 import App from '../App';
+import type { User } from 'firebase/auth';
+import type { CustomerUser } from '../services/auth';
 
 // These tests run with external SDK/network boundaries, not src export mocks.
 vi.unmock('../services/firebase');
@@ -26,11 +28,11 @@ const response = () => new Response(JSON.stringify({ result: {
 } }), { status: 200 });
 
 beforeEach(() => {
-  sdk.emit(auth, null); sdk.emit(adminAuth, null);
+  sdk.emit(auth, null);
   sdk.reads.length = 0; sdk.writes.length = 0; sdk.logEvent.mockClear();
   sdk.getDoc.mockReset().mockImplementation(async ref => { sdk.reads.push(ref); return { exists: () => false }; });
   sdk.getDocs.mockReset().mockImplementation(async ref => { sdk.reads.push(ref); return { docs: [] }; });
-  useAuthStore.setState({ user: null, adminUser: null, customer: null, initialized: false, loading: true, role: null, userTenantId: null });
+  useAuthStore.setState({ user: null, customer: null, initialized: false, loading: true, role: null, userTenantId: null });
   useTenantStore.setState({ tenant: null, loading: true, error: null });
   fetcher = vi.fn(async () => response());
   vi.stubGlobal('fetch', fetcher);
@@ -50,7 +52,7 @@ it.each([`/r/${token}`, `/cuenta/${token}`, `/?token=${token}`])('actual App ope
   expect(screen.getByText('OWN-PIN')).toBeInTheDocument();
   expect(screen.getByText('Consulta de códigos por correo no disponible.')).toBeInTheDocument();
   for (const hidden of ['NEVER-SHOW', 'FAKE-OLD-CODE', 'FAKE-OLD-EMAIL', 'FAKE-OLD-SENDER']) expect(screen.queryByText(hidden)).toBeNull();
-  const [url, options] = fetcher.mock.calls[0] as any;
+  const [url, options] = fetcher.mock.calls[0] as [string, { body: string; headers: Record<string, string> }];
   expect(url).toMatch(/\/api\/getPublicAccount$/);
   expect(JSON.parse(options.body)).toEqual({ data: { token } });
   expect(options.headers.Authorization).toBeUndefined();
@@ -65,8 +67,8 @@ it('another signed tenant session and wrong URL hints neither authorize nor chan
   sdk.emit(auth, user);
   const customer = { balance: 4321 };
   const tenant = { id: 'tenant-A', name: 'Tenant A' };
-  useAuthStore.setState({ user: user as any, customer: customer as any, userTenantId: 'tenant-A' });
-  useTenantStore.setState({ tenant: tenant as any, loading: true });
+  useAuthStore.setState({ user: user as unknown as User, customer: customer as CustomerUser, userTenantId: 'tenant-A' });
+  useTenantStore.setState({ tenant, loading: true });
   app(`/r/${token}?v=wrong-merchant&tenant=another`);
   fireEvent.click(await screen.findByRole('button', { name: /^Consultar$/i }));
   await screen.findByText('Assigned service B');
@@ -75,7 +77,7 @@ it('another signed tenant session and wrong URL hints neither authorize nor chan
   expect(useAuthStore.getState().customer).toBe(customer);
   expect(useAuthStore.getState().userTenantId).toBe('tenant-A');
   expect(useTenantStore.getState().tenant).toBe(tenant);
-  expect(JSON.parse((fetcher.mock.calls[0] as any)[1].body)).toEqual({ data: { token } });
+  expect(JSON.parse((fetcher.mock.calls[0] as [string, { body: string }])[1].body)).toEqual({ data: { token } });
   expect(sdk.reads).toEqual([]);
 });
 

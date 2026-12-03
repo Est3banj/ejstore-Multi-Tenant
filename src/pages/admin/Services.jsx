@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   getAllServices,
@@ -6,7 +6,7 @@ import {
   updateService,
   deleteService
 } from '../../services/firestore';
-import { adminDb } from '../../services/firebase';
+import { db } from '../../services/firebase';
 import { uploadImage } from '../../services/storage';
 import { CATEGORIES } from '../../utils/constants';
 import { validateImageUrl } from '../../utils/validation';
@@ -16,7 +16,7 @@ import BatchImportModal from '../../components/admin/BatchImportModal';
 import { motion } from 'framer-motion';
 import {
   Plus, Edit, Trash2, X, AlertCircle, CheckCircle2,
-  ChevronDown, ChevronRight, Upload, Users, Eye, EyeOff
+  ChevronDown, ChevronRight, Upload, Users
 } from 'lucide-react';
 import {
   getAccounts,
@@ -50,7 +50,8 @@ const Services = () => {
     hasCodeExtraction: false,
     benefits: [],
     pricing: [],
-    terms: ''
+    terms: '',
+    serviceType: 'subscription'
   });
   const [pricingInput, setPricingInput] = useState({ months: '', price: '' });
   const [uploading, setUploading] = useState(false);
@@ -65,15 +66,14 @@ const Services = () => {
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [expandedAccountId, setExpandedAccountId] = useState(null);
   const [accountStock, setAccountStock] = useState({ total: 0, available: 0, sold: 0 });
-  const [showPinMap, setShowPinMap] = useState({});
 
   const loadAccounts = async (serviceId) => {
     if (!serviceId) return;
     setAccountsLoading(true);
     try {
-      const data = await getAccounts(serviceId, adminDb);
+      const data = await getAccounts(serviceId, db);
       setAccounts(data);
-      const stock = await getServiceStock(serviceId, adminDb);
+      const stock = await getServiceStock(serviceId, db);
       setAccountStock(stock);
     } catch (error) {
       console.error('Error loading accounts:', error);
@@ -82,23 +82,23 @@ const Services = () => {
     }
   };
 
-  const loadServices = async () => {
+  const loadServices = useCallback(async () => {
     if (!tenantId) return;
     try {
-      const data = await getAllServices(tenantId, adminDb);
+      const data = await getAllServices(tenantId, db);
       setServices(data);
     } catch (error) {
       console.error('Error loading services:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [tenantId]);
 
   useEffect(() => {
     if (tenantId) {
       loadServices();
     }
-  }, [tenantId]);
+  }, [tenantId, loadServices]);
 
   const handleOpenModal = (service = null) => {
     if (service) {
@@ -119,7 +119,8 @@ const Services = () => {
         durationDays: service.durationDays || '',
         benefits: service.benefits || [],
         pricing: service.pricing || [],
-        terms: service.terms || ''
+        terms: service.terms || '',
+        serviceType: service.serviceType || 'subscription'
       });
     } else {
       setEditingService(null);
@@ -139,7 +140,8 @@ const Services = () => {
         durationDays: '',
         benefits: [],
         pricing: [],
-        terms: ''
+        terms: '',
+        serviceType: 'subscription'
       });
     }
     setUrlValidation({ isValid: true, error: '', warning: '' });
@@ -213,9 +215,27 @@ const Services = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    const isDiamond = formData.serviceType === 'diamond';
+
     // Validate URL if provided
     if (formData.imageUrlInput && !urlValidation.isValid) {
       alert('Por favor, corrija la URL de la imagen antes de continuar');
+      return;
+    }
+
+    if (!String(formData.name ?? '').trim()) {
+      alert('El nombre es obligatorio');
+      return;
+    }
+
+    const priceValue = Number(formData.price);
+    if (!Number.isFinite(priceValue) || priceValue <= 0) {
+      alert('Precio inválido: debe ser un número mayor a 0');
+      return;
+    }
+
+    if (isDiamond && !String(formData.terms ?? '').trim()) {
+      alert('Los términos y condiciones son obligatorios para servicios de diamantes');
       return;
     }
 
@@ -235,27 +255,35 @@ const Services = () => {
       }
       // else: keep existing imageUrl
 
-      const serviceData = {
+      const baseServiceData = {
         name: formData.name,
         description: formData.description,
         price: parseFloat(formData.price),
-        promotionalPrice: formData.promotionalPrice ? parseFloat(formData.promotionalPrice) : null,
-        wholesalePrice: formData.wholesalePrice ? parseFloat(formData.wholesalePrice) : null,
         category: formData.category,
         image: imageUrl,
         active: formData.active,
         isPopular: formData.isPopular,
+        terms: formData.terms || null,
+        serviceType: isDiamond ? 'diamond' : 'subscription'
+      };
+
+      // Los diamantes son bienes puntuales: sin duración, planes ni precios mayoristas.
+      // Las keys se OMITEN (no se escriben como null) — las rules de services rechazan
+      // la presencia de durationDays/pricing en un servicio diamante.
+      const serviceData = isDiamond ? baseServiceData : {
+        ...baseServiceData,
+        promotionalPrice: formData.promotionalPrice ? parseFloat(formData.promotionalPrice) : null,
+        wholesalePrice: formData.wholesalePrice ? parseFloat(formData.wholesalePrice) : null,
         hasCodeExtraction: formData.hasCodeExtraction,
         durationDays: formData.durationDays ? parseInt(formData.durationDays) : null,
         benefits: formData.benefits,
-        pricing: formData.pricing,
-        terms: formData.terms || null
+        pricing: formData.pricing
       };
 
       if (editingService) {
-        await updateService(editingService.id, serviceData, tenantId, adminDb);
+        await updateService(editingService.id, serviceData, tenantId, db);
       } else {
-        await createService(serviceData, tenantId, adminDb);
+        await createService(serviceData, tenantId, db);
       }
 
       await loadServices();
@@ -272,7 +300,7 @@ const Services = () => {
   const handleDelete = async (id) => {
     if (window.confirm('¿Estás seguro de eliminar este servicio?')) {
       try {
-        await deleteService(id, tenantId, adminDb);
+        await deleteService(id, tenantId, db);
         await loadServices();
         await refreshServices();
       } catch (error) {
@@ -284,7 +312,7 @@ const Services = () => {
 
   const toggleActive = async (service) => {
     try {
-      await updateService(service.id, { active: !service.isActive }, tenantId, adminDb);
+      await updateService(service.id, { active: !service.isActive }, tenantId, db);
       await loadServices();
       await refreshServices();
     } catch (error) {
@@ -424,6 +452,24 @@ const Services = () => {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
+            <label htmlFor="serviceType" className="block text-white/70 mb-2">Tipo de servicio</label>
+            <select
+              id="serviceType"
+              value={formData.serviceType || 'subscription'}
+              onChange={(e) => setFormData({ ...formData, serviceType: e.target.value })}
+              className="input-field"
+            >
+              <option value="subscription">Suscripción</option>
+              <option value="diamond">Diamantes (Free Fire)</option>
+            </select>
+            {formData.serviceType === 'diamond' && (
+              <p className="text-gray-500 text-xs mt-1">
+                Los servicios de diamantes son pedidos puntuales: requieren ID de jugador Free Fire y no tienen duración ni planes.
+              </p>
+            )}
+          </div>
+
+          <div>
             <label htmlFor="name" className="block text-white/70 mb-2">Nombre</label>
             <input
               id="name"
@@ -436,8 +482,9 @@ const Services = () => {
           </div>
 
           <div>
-            <label className="block text-white/70 mb-2">Descripción</label>
+            <label htmlFor="description" className="block text-white/70 mb-2">Descripción</label>
             <textarea
+              id="description"
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               className="input-field"
@@ -446,6 +493,22 @@ const Services = () => {
             />
           </div>
 
+          {formData.serviceType === 'diamond' ? (
+            <div>
+              <label htmlFor="price" className="block text-white/70 mb-2">Precio (COP)</label>
+              <input
+                id="price"
+                type="number"
+                value={formData.price}
+                onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                className="input-field"
+                required
+                min="0"
+                step="0.01"
+              />
+              <p className="text-gray-500 text-xs mt-1">Precio fijo del pedido de diamantes. Se descuenta del saldo al confirmar la compra.</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-3 gap-4">
             <div>
               <label htmlFor="price" className="block text-white/70 mb-2">Precio</label>
@@ -496,6 +559,7 @@ const Services = () => {
               <p className="text-gray-500 text-xs mt-1">Días que dura el servicio desde la compra. Se usa para calcular fechas de vencimiento.</p>
             </div>
           </div>
+          )}
 
           <div>
             <label className="block text-white/70 mb-2">Categoría</label>
@@ -581,6 +645,7 @@ const Services = () => {
             </div>
           </div>
 
+          {formData.serviceType !== 'diamond' && (
           <div>
             <label className="block text-white/70 mb-2">Beneficios</label>
             <div className="flex space-x-2 mb-2">
@@ -618,22 +683,29 @@ const Services = () => {
               ))}
             </div>
           </div>
+          )}
 
           <div>
-            <label className="block text-white/70 mb-2">
+            <label htmlFor="service-terms" className="block text-white/70 mb-2">
               Términos y Condiciones del Servicio
+              {formData.serviceType === 'diamond' && (
+                <span className="text-red-400 text-sm ml-2">(obligatorio para diamantes)</span>
+              )}
               <span className="text-gray-500 text-sm ml-2">(se muestra al comprador antes de confirmar)</span>
             </label>
             <textarea
+              id="service-terms"
               value={formData.terms}
               onChange={(e) => setFormData({ ...formData, terms: e.target.value })}
               className="input-field font-mono text-sm"
               rows="6"
+              required={formData.serviceType === 'diamond'}
               placeholder={`Ej: ✔️ Catálogo completo incluido\n✔️ Perfil personalizable\n❌ Prohibido cambiar clave\n☠️ No cumplir condiciones anula garantía`}
             />
           </div>
 
           {/* Precios Manuales */}
+          {formData.serviceType !== 'diamond' && (
           <div className="glass p-4 rounded-lg bg-white/5">
             <label className="block text-white/70 mb-2 font-semibold">Precios Manuales (Opcional)</label>
             <p className="text-sm text-white/50 mb-3">
@@ -687,6 +759,7 @@ const Services = () => {
               ))}
             </div>
           </div>
+          )}
 
           {/* Cuentas y Perfiles — solo en edición */}
           {editingService && (
@@ -767,8 +840,10 @@ const Services = () => {
                           onClick={(e) => {
                             e.stopPropagation();
                             if (window.confirm('¿Eliminar esta cuenta y todos sus perfiles?')) {
-                              deleteAccount(editingService.id, account.id, adminDb).then(() => {
-                                loadAccounts(editingService.id);
+                              deleteAccount(editingService.id, account.id, db).then(() => {
+                                return loadAccounts(editingService.id);
+                              }).catch(() => {
+                                alert('No se pudo eliminar la cuenta. Intenta de nuevo.');
                               });
                             }
                           }}
@@ -831,7 +906,7 @@ const Services = () => {
               onChange={(e) => setFormData({ ...formData, isPopular: e.target.checked })}
               className="w-5 h-5 rounded"
             />
-            <label htmlFor="isPopular" className="text-white/70">Mostrar en "Servicios Populares"</label>
+            <label htmlFor="isPopular" className="text-white/70">Mostrar en &quot;Servicios Populares&quot;</label>
           </div>
 
           <div className="flex justify-end space-x-4">
@@ -859,9 +934,9 @@ const Services = () => {
         onClose={() => setShowAccountModal(false)}
         onSave={async (data) => {
           if (editingAccount) {
-            await updateAccount(editingService.id, editingAccount.id, data, adminDb);
+            await updateAccount(editingService.id, editingAccount.id, data, db);
           } else {
-            await createAccount(editingService.id, { ...data, label: data.label || data.credential?.email }, adminDb);
+            await createAccount(editingService.id, { ...data, label: data.label || data.credential?.email }, db);
           }
           if (editingService) loadAccounts(editingService.id);
         }}
@@ -881,4 +956,3 @@ const Services = () => {
 };
 
 export default Services;
-

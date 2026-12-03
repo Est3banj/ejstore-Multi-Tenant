@@ -1,5 +1,6 @@
-const { admin, db, axios, logger, createModuleLogger, wrapWithCorrelationId, setTenantContext, setUserContext } = require('./config');
+const { admin, db, createModuleLogger, setTenantContext, setUserContext } = require('./config');
 const { HttpsError } = require('./services/httpsError');
+const { attemptNotification, deliverNotification } = require('./services/notificationDelivery');
 const { sendTelegramAdminNotification } = require('./telegram');
 const { sendEmail, buildRechargeApprovedEmail, buildRechargeRejectedEmail } = require('./email');
 const { getUserRole } = require('./auth');
@@ -7,8 +8,26 @@ const { imapPool } = require('./services/connectionPool');
 const { notifyNewRechargeOnce } = require('./services/notificationTriggers');
 const { validateIdempotencyKey } = require('./services/idempotencyService');
 const { requireVerifiedClient } = require('./services/authVerification');
+const { requireCustomerTenant, assertTenantScope } = require('./services/customerMembership');
 
 const log = createModuleLogger('recharges');
+
+function runRechargeTransaction(callback) {
+  return db.runTransaction(async tx => {
+    try {
+      return await callback(tx);
+    } catch (error) {
+      // Same narrow emulator 1.20.4 read invalidation as admin balance writers.
+      // Let the SDK roll back/back off within its five attempts; never repeat
+      // the handler or its postcommit notifications. Production is unchanged.
+      if (process.env.FIRESTORE_EMULATOR_HOST && error.code === 3 &&
+          error.details === 'Transaction is invalid or closed.') {
+        throw Object.assign(new Error('Emulator aborted transaction', { cause: error }), { code: 10 });
+      }
+      throw error;
+    }
+  });
+}
 
 const RECHARGE_MIN = 1000;
 const RECHARGE_MAX = (() => {
@@ -180,22 +199,25 @@ function isSenderAllowed(fromAddress, allowedSenders) {
 // (opcional) consumo del UID del email de pago + limpieza del lock de dedupe,
 // TODO en UNA runTransaction. Lecturas antes de escrituras (regla Firestore).
 // Idempotente: reintentos/aprobaciones concurrentes = exactamente 1 crédito.
-async function settleRechargeTransaction({ rechargeRef, action, processedBy, reason, paymentEmail, wompiPayment, wompiBeneficiaryRef }) {
-  return db.runTransaction(async (transaction) => {
+async function settleRechargeTransaction({ rechargeRef, action, processedBy, processedByEmail, reason, paymentEmail, wompiPayment, wompiBeneficiaryRef, authorize }) {
+  return runRechargeTransaction(async (transaction) => {
     // The verified intent supplies a read-order hint, NOT credit authority.
     // Read this shared write target before the receipt: otherwise one commit
     // can hold the beneficiary while waiting for another reader's receipt.
     // Validate the hint against the intent read inside this transaction below.
     const earlyBeneficiary = wompiBeneficiaryRef ? await transaction.get(wompiBeneficiaryRef) : null;
+    const earlyLock = wompiPayment?.userId ? await transaction.get(db.collection('recharge_locks').doc(wompiPayment.userId)) : null;
     const snap = await transaction.get(rechargeRef);
     if (!snap.exists) {
       throw new HttpsError('not-found', 'Recarga no encontrada');
     }
     const data = snap.data();
+    if (authorize) await authorize(data, transaction);
 
     const intentRef = db.collection('wompi_intents').doc(rechargeRef.id);
     const intentSnap = await transaction.get(intentRef);
     const intent = intentSnap.exists ? intentSnap.data() : null;
+    const wompiLock = intent ? earlyLock || await transaction.get(db.collection('recharge_locks').doc(intent.userId)) : null;
     const feeQuote = intent ? require('./services/wompiFees').intentQuote(intent) : null;
     let wompiConsumptionRef = null;
     if (intent || data.provider === 'wompi' || rechargeRef.id.startsWith('wompi_')) {
@@ -204,22 +226,48 @@ async function settleRechargeTransaction({ rechargeRef, action, processedBy, rea
           wompiPayment.amountInCents !== intent.amountInCents || wompiPayment.currency !== 'COP' ||
           (action === 'approve') !== (wompiPayment.status === 'APPROVED') ||
           !['APPROVED', 'DECLINED', 'VOIDED', 'ERROR'].includes(wompiPayment.status) ||
+          (wompiPayment.userId && wompiPayment.userId !== intent.userId) ||
           data.userId !== intent.userId || data.tenantId !== intent.tenantId || data.amount !== intent.amount) {
         throw new HttpsError('failed-precondition', 'Esta recarga requiere confirmación verificada de Wompi');
-      }
-      if (intent.status !== 'pending') {
-        if (intent.transactionId === wompiPayment.transactionId) return { data, newStatus: intent.status, duplicate: true };
-        throw new HttpsError('failed-precondition', 'La recarga ya fue procesada');
       }
       const { hash } = require('./services/wompiProtocol');
       wompiConsumptionRef = db.collection('wompi_payment_consumptions')
         .doc(hash(`${intent.environment}:${wompiPayment.transactionId}`));
-      if ((await transaction.get(wompiConsumptionRef)).exists) {
+      const consumption = await transaction.get(wompiConsumptionRef);
+      if (consumption.exists && (consumption.data().rechargeId !== rechargeRef.id ||
+          consumption.data().tenantId !== intent.tenantId || consumption.data().environment !== intent.environment ||
+          consumption.data().transactionId !== wompiPayment.transactionId)) {
         throw new HttpsError('failed-precondition', 'La transacción ya fue utilizada');
+      }
+      if (!['pending', 'rejected', 'failed', 'expired', 'approved', 'sandbox_approved'].includes(intent.status) || data.status !== intent.status) {
+        throw new HttpsError('failed-precondition', 'Estado de recarga inconsistente');
+      }
+      const delivered = ['approved', 'sandbox_approved'].includes(intent.status);
+      const alreadyApproved = consumption.data()?.status === 'APPROVED' ||
+        (delivered && intent.transactionId === wompiPayment.transactionId);
+      if (alreadyApproved) return { data, newStatus: intent.status, duplicate: true };
+      // A provider transaction is an attempt, not the checkout itself. Keep
+      // every verified outcome; a failed attempt cannot veto later real funds.
+      const attempt = { rechargeId: rechargeRef.id, tenantId: intent.tenantId,
+        transactionId: wompiPayment.transactionId, environment: intent.environment,
+        status: wompiPayment.status, consumedAt: admin.firestore.FieldValue.serverTimestamp() };
+      if (delivered || (intent.status !== 'pending' && action !== 'approve')) {
+        const extraApproval = delivered && action === 'approve';
+        transaction.set(wompiConsumptionRef, { ...attempt, credited: false }, { merge: true });
+        if (extraApproval) {
+          // Never silently claim two paid transactions were delivered by one
+          // base credit. Persist an actionable exception without auto-refund.
+          transaction.update(intentRef, { reconciliationRequired: true });
+          transaction.update(rechargeRef, { reconciliationRequired: true });
+        }
+        return { data, newStatus: intent.status, duplicate: true, reconciliationRequired: extraApproval || data.reconciliationRequired === true };
+      }
+      if ((await transaction.get(db.collection('balanceTransactions').doc(rechargeRef.id))).exists) {
+        throw new HttpsError('failed-precondition', 'Recarga con asiento previo: requiere revisión');
       }
     }
 
-    if (data.status !== 'pending') {
+    if (data.status !== 'pending' && !(intent && action === 'approve' && ['rejected', 'failed', 'expired'].includes(intent.status))) {
       throw new HttpsError('failed-precondition', 'La recarga ya fue procesada', { code: 'RECARGA_YA_PROCESADA' });
     }
 
@@ -275,9 +323,12 @@ async function settleRechargeTransaction({ rechargeRef, action, processedBy, rea
     const updateData = {
       status: action === 'approve' ? (intent?.environment === 'test' ? 'sandbox_approved' : 'approved') : 'rejected',
       processedAt: now,
+      ...(!intent ? { statusNotifiedAtDelivery: { sent: {}, status: 'pending' } } : {}),
     };
     if (processedBy) updateData.processedBy = processedBy;
+    if (processedByEmail) updateData.processedByEmail = processedByEmail;
     if (paymentEmail && paymentEmail.uid != null) updateData.emailUid = String(paymentEmail.uid);
+    if (paymentEmail?.matchedName) updateData.paymentMatchedName = paymentEmail.matchedName;
     if (action === 'reject' && reason) updateData.rejectedReason = reason;
     if (intent) {
       updateData.provider = 'wompi';
@@ -285,9 +336,19 @@ async function settleRechargeTransaction({ rechargeRef, action, processedBy, rea
       updateData.transactionId = wompiPayment.transactionId;
       // Private frozen authority wins over any mutable receipt metadata.
       updateData.feeQuote = feeQuote;
-      transaction.update(intentRef, { status: updateData.status, transactionId: wompiPayment.transactionId, processedAt: now });
-      transaction.create(wompiConsumptionRef, { rechargeId: rechargeRef.id, tenantId: intent.tenantId,
-        transactionId: wompiPayment.transactionId, environment: intent.environment, consumedAt: now });
+      const attemptHistory = intent.transactionId && intent.transactionId !== wompiPayment.transactionId
+        ? { previousPaymentAttempts: admin.firestore.FieldValue.arrayUnion({ transactionId: intent.transactionId,
+          status: intent.status, providerStatus: data.providerStatus || null, processedAt: intent.processedAt || null }) } : {};
+      const reconciliation = wompiPayment.verificationSource === 'administrative_provider_verification'
+        ? { reconciliation: { source: 'administrative_provider_verification', method: 'provider_get',
+          previousTransactionId: intent.transactionId || null, transactionId: wompiPayment.transactionId,
+          verifiedAt: wompiPayment.verifiedAt } } : {};
+      Object.assign(updateData, attemptHistory, reconciliation);
+      transaction.update(intentRef, { status: updateData.status, transactionId: wompiPayment.transactionId, processedAt: now,
+        ...attemptHistory, ...reconciliation });
+      transaction.set(wompiConsumptionRef, { rechargeId: rechargeRef.id, tenantId: intent.tenantId,
+        transactionId: wompiPayment.transactionId, environment: intent.environment,
+        status: wompiPayment.status, credited: creditBalance, consumedAt: now }, { merge: true });
     }
     transaction.update(rechargeRef, updateData);
 
@@ -309,7 +370,7 @@ async function settleRechargeTransaction({ rechargeRef, action, processedBy, rea
       });
     }
 
-    transaction.delete(db.collection('recharge_locks').doc(data.userId));
+    if (!intent || wompiLock?.data()?.rechargeId === rechargeRef.id) transaction.delete(db.collection('recharge_locks').doc(data.userId));
 
     return { data, newStatus: updateData.status, beneficiaryPath: beneficiaryRef ? beneficiaryRef.path : null };
   });
@@ -321,9 +382,7 @@ async function createRechargeRequest(data, context) {
     throw new HttpsError('unauthenticated', 'Debe iniciar sesión');
   }
 
-  requireVerifiedClient(context);
-
-  const { amount, customerName, customerPhone, transferProof, tenantId: payloadTenantId, idempotencyKey } = data;
+  const { amount, customerName, customerPhone, transferProof, tenantId: payloadTenantId, idempotencyKey } = data || {};
   const userId = context.auth.uid;
 
   const childLog = log.child({ userId, amount, customerName, operation: 'createRechargeRequest' });
@@ -338,23 +397,20 @@ async function createRechargeRequest(data, context) {
   let rechargeTenantId = null;
   let resellerId = null;
   let docPhone = '';
-  let customerDocExists = false;
 
   try {
     const customerDoc = await db.collection('customers').doc(userId).get();
     if (customerDoc.exists) {
-      customerDocExists = true;
       const data = customerDoc.data();
       rechargeTenantId = data.tenantId || null;
       if (data.createdBy) resellerId = data.createdBy;
       if (typeof data.phone === 'string') docPhone = data.phone.trim();
     }
-  } catch (_) {}
+  } catch { /* Optional contact lookup; authority is checked separately below. */ }
 
-  const rechargeTenantIdFromDoc = rechargeTenantId;
   const phone = (typeof customerPhone === 'string' ? customerPhone : '').trim() || docPhone;
 
-  if (!customerName) {
+  if (typeof customerName !== 'string' || !customerName.trim() || customerName.length > 200) {
     childLog.warn('Missing customer name');
     throw new HttpsError('invalid-argument', 'Monto, nombre y teléfono son requeridos');
   }
@@ -364,17 +420,15 @@ async function createRechargeRequest(data, context) {
     throw new HttpsError('invalid-argument', 'El teléfono es requerido', { code: 'TELEFONO_REQUERIDO' });
   }
 
-  // ── Resolución de tenantId (fix post-cutover: recharges con tenantId null
-  // eran zombis invisibles para el admin y sin poll IMAP). Precedencia:
-  // customer doc (verdad de servidor, difícil de forzar) → payload (contexto
-  // de tienda del front) → FAIL EARLY. Nunca crear la recarga sin tenant.
+  // Membership is assigned by bootstrap, never by a payment request. Privileged
+  // accounts use current server claims; ordinary customers use server-only users.
+  const identity = await getUserRole(userId);
+  // Exemptions use current Admin Auth, never caller-supplied/stale role fields.
+  requireVerifiedClient({ auth: { ...context.auth, token: { ...context.auth.token, role: identity.role } } });
+  rechargeTenantId = ['reseller', 'admin', 'superadmin'].includes(identity.role)
+    ? identity.tenantId : await requireCustomerTenant(userId);
   const payloadTenant = typeof payloadTenantId === 'string' ? payloadTenantId.trim() : '';
-  if (!rechargeTenantId && payloadTenant) {
-    rechargeTenantId = payloadTenant;
-    childLog.info({ tenantId: rechargeTenantId }, 'Tenant resolved from payload (customer doc missing tenantId)');
-  } else if (rechargeTenantId && payloadTenant && payloadTenant !== rechargeTenantId) {
-    childLog.warn({ customerTenantId: rechargeTenantId, payloadTenant }, 'Payload tenantId differs from customer doc — using customer doc');
-  }
+  assertTenantScope(context, rechargeTenantId, payloadTenant || undefined);
 
   if (!rechargeTenantId) {
     childLog.warn('Tenant could not be resolved from customer doc nor payload');
@@ -392,27 +446,11 @@ async function createRechargeRequest(data, context) {
   }
 
   if (!resellerId) {
-    try {
-      const { role } = await getUserRole(userId);
-      if (role === 'reseller' || role === 'admin' || role === 'superadmin') {
-        resellerId = userId;
-      }
-    } catch (_) {}
+    if (['reseller', 'admin', 'superadmin'].includes(identity.role)) resellerId = userId;
   }
 
   setTenantContext(rechargeTenantId);
   childLog.info({ tenantId: rechargeTenantId }, 'Tenant ID resolved for recharge');
-
-  // Backfill best-effort: si el customer doc existe sin tenantId y lo
-  // resolvimos (payload), persistirlo para futuras recargas. No fatal.
-  if (customerDocExists && !rechargeTenantIdFromDoc) {
-    try {
-      await db.collection('customers').doc(userId).set({ tenantId: rechargeTenantId }, { merge: true });
-      childLog.info({ tenantId: rechargeTenantId }, 'Customer doc tenantId backfilled');
-    } catch (err) {
-      childLog.warn({ err }, 'Customer tenantId backfill failed (non-fatal)');
-    }
-  }
 
   // ── Dedupe (L1): prevención de recargas duplicadas — doble submit, retorno
   // al sitio y replay de API. Dos mecanismos complementarios:
@@ -444,13 +482,20 @@ async function createRechargeRequest(data, context) {
   const pendingDoc = pendingSnap.docs.find((doc) => doc.data().status === 'pending');
   if (pendingDoc) {
     childLog.info({ rechargeId: pendingDoc.id }, 'Blocked: user already has a pending recharge');
-    return pendingRechargeResponse(pendingDoc.id, pendingDoc.data());
+    const notification = await attemptNotification(() => notifyNewRechargeOnce(pendingDoc.id));
+    return { ...pendingRechargeResponse(pendingDoc.id, pendingDoc.data()),
+      ...(notification.status ? { notification } : {}) };
   }
 
   const lockRef = db.collection('recharge_locks').doc(userId);
   const keyedRef = rawIdempotencyKey ? db.collection('recharges').doc(`${userId}__${rawIdempotencyKey}`) : null;
 
-  const created = await db.runTransaction(async (transaction) => {
+  const created = await runRechargeTransaction(async (transaction) => {
+    const currentTenant = ['reseller', 'admin', 'superadmin'].includes(identity.role)
+      ? identity.tenantId : await requireCustomerTenant(userId, transaction);
+    if (currentTenant !== rechargeTenantId) {
+      throw new HttpsError('permission-denied', 'La tienda no corresponde a tu cuenta');
+    }
     if (keyedRef) {
       const existing = await transaction.get(keyedRef);
       if (existing.exists) {
@@ -491,15 +536,42 @@ async function createRechargeRequest(data, context) {
     return { alreadyPending: false, success: true, rechargeId: newRef.id };
   });
 
-  if (created.alreadyPending) {
-    return created;
-  }
-
   childLog.info({ rechargeId: created.rechargeId }, 'Recharge request created');
-  notifyNewRechargeOnce(created.rechargeId).catch((err) => {
-    childLog.warn({ err }, 'Post-write recharge notification failed');
-  });
-  return { success: true, rechargeId: created.rechargeId };
+  const notification = await attemptNotification(() => notifyNewRechargeOnce(created.rechargeId));
+  const response = created.alreadyPending ? created : { success: true, rechargeId: created.rechargeId };
+  return { ...response, ...(notification.status ? { notification } : {}) };
+}
+
+// Request-driven delivery recovery. Financial writes never depend on providers.
+async function notifyRechargeStatus(rechargeRef) {
+  return deliverNotification(rechargeRef, 'statusNotifiedAt',
+    d => ['approved', 'rejected'].includes(d.status) && d.provider !== 'wompi' && !rechargeRef.id.startsWith('wompi_'),
+    async d => {
+      const customer = await db.collection('customers').doc(d.userId).get();
+      const tenantId = d.tenantId || customer.data()?.tenantId;
+      if (!tenantId) throw new Error('Notification tenant unavailable');
+      const approved = d.status === 'approved';
+      const title = approved ? '✅ Aprobada' : '❌ Rechazada';
+      const channels = {
+        ...(d.processedBy ? { inapp: async () => {
+          await db.collection('notifications').doc(`recharge_${rechargeRef.id}`).set({
+            userId: d.userId, type: 'recharge_status', title,
+            message: `Tu recarga de $${d.amount.toLocaleString()} COP ha sido ${title.toLowerCase()}.`,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          return true;
+        } } : {}),
+        telegram: () => sendTelegramAdminNotification(tenantId,
+          d.emailUid && !d.processedBy
+            ? `✅ <b>Recarga Aprobada Automáticamente</b>\n\n👤 <b>Cliente:</b> ${d.customerName || 'N/A'}\n💵 <b>Monto:</b> $${d.amount.toLocaleString('es-CO')} COP\n📧 <b>Email detectado:</b> ${d.paymentMatchedName || ''}`
+            : `${approved ? '✅' : '❌'} <b>Recarga ${approved ? 'Aprobada' : 'Rechazada'}</b>\n\n👤 <b>Cliente:</b> ${d.customerName || 'N/A'}\n📞 <b>Teléfono:</b> ${d.customerPhone || '—'}\n💵 <b>Monto:</b> $${d.amount.toLocaleString('es-CO')} COP\n🆔 <b>ID:</b> ${rechargeRef.id}\n👤 <b>Procesado por:</b> ${d.processedByEmail || 'Admin'}${!approved && d.rejectedReason ? `\n📝 <b>Motivo:</b> ${d.rejectedReason}` : ''}`),
+      };
+      if (customer.data()?.email) channels.email = () => sendEmail(tenantId, customer.data().email,
+        approved ? 'Recarga Aprobada' : 'Recarga Rechazada',
+        approved ? buildRechargeApprovedEmail({ amount: d.amount, newBalance: customer.data().balance || 0 })
+          : buildRechargeRejectedEmail({ amount: d.amount, reason: d.rejectedReason || '' }));
+      return channels;
+    });
 }
 
 async function processRecharge(data, context) {
@@ -568,12 +640,29 @@ async function processRecharge(data, context) {
   // P0-1: guard 'pending' + transición + acreditación + ledger en UNA
   // transacción. Segunda aprobación (replay, doble click, concurrente) →
   // RECARGA_YA_PROCESADA sin tocar saldo.
-  const settled = await settleRechargeTransaction({
-    rechargeRef,
-    action,
-    processedBy: uid,
-    reason: action === 'reject' ? reason : null,
-  });
+  let settled;
+  try {
+    settled = await settleRechargeTransaction({
+      rechargeRef,
+      action,
+      processedBy: uid,
+      processedByEmail: context.auth.token?.email || null,
+      reason: action === 'reject' ? reason : null,
+      authorize: async (current, tx) => {
+        if (role === 'superadmin') return;
+        const tenant = current.tenantId || (await tx.get(db.collection('customers').doc(current.userId))).data()?.tenantId;
+        if (!tenant || tenant !== userTenantId) throw new HttpsError('permission-denied', 'No tiene acceso a esta recarga');
+      },
+    });
+  } catch (error) {
+    if (error.details?.code === 'RECARGA_YA_PROCESADA') {
+      const current = (await rechargeRef.get()).data();
+      if (current?.status === newStatus && current.statusNotifiedAtDelivery) {
+        await attemptNotification(() => notifyRechargeStatus(rechargeRef));
+      }
+    }
+    throw error;
+  }
   childLog.info(
     { rechargeId, newStatus: settled.newStatus, beneficiary: settled.beneficiaryPath },
     'Recharge settled transactionally'
@@ -583,41 +672,7 @@ async function processRecharge(data, context) {
     childLog.info({ userId: rechargeData.userId, amount: rechargeData.amount }, 'Balance updated for approved recharge');
   }
 
-  const statusText = action === 'approve' ? '✅ Aprobada' : '❌ Rechazada';
-  const userMessage = `Tu recarga de $${rechargeData.amount.toLocaleString()} COP ha sido ${statusText.toLowerCase()}.`;
-  await db.collection('notifications').add({
-    userId: rechargeData.userId,
-    type: 'recharge_status',
-    title: statusText,
-    message: userMessage,
-    createdAt: admin.firestore.FieldValue.serverTimestamp()
-  });
-
-  const customerDoc = await db.collection('customers').doc(rechargeData.userId).get();
-  const customerEmail = customerDoc.exists ? customerDoc.data().email || '' : '';
-
-  const rechargeTenantId = rechargeData.tenantId || userTenantId;
-  if (rechargeTenantId) {
-    const icon = newStatus === 'approved' ? '✅' : '❌';
-    const label = newStatus === 'approved' ? 'Aprobada' : 'Rechazada';
-    let extra = '';
-    if (newStatus === 'rejected' && reason) extra = `\n📝 <b>Motivo:</b> ${reason}`;
-    const msg = `${icon} <b>Recarga ${label}</b>\n\n👤 <b>Cliente:</b> ${rechargeData.customerName || 'N/A'}\n📞 <b>Teléfono:</b> ${rechargeData.customerPhone || '—'}\n💵 <b>Monto:</b> $${(rechargeData.amount || 0).toLocaleString('es-CO')} COP\n🆔 <b>ID:</b> ${rechargeId || ''}\n👤 <b>Procesado por:</b> ${context.auth.token.email || 'Admin'}${extra}`;
-    sendTelegramAdminNotification(rechargeTenantId, msg);
-    childLog.info({ tenantId: rechargeTenantId }, 'Telegram notification sent for processed recharge');
-  }
-
-  if (customerEmail && rechargeTenantId) {
-    if (newStatus === 'approved') {
-      const newBalance = customerDoc.exists ? (customerDoc.data().balance || 0) : 0;
-      const emailHtml = buildRechargeApprovedEmail({ amount: rechargeData.amount, newBalance });
-      sendEmail(rechargeTenantId, customerEmail, 'Recarga Aprobada', emailHtml);
-    } else {
-      const emailHtml = buildRechargeRejectedEmail({ amount: rechargeData.amount, reason: reason || '' });
-      sendEmail(rechargeTenantId, customerEmail, 'Recarga Rechazada', emailHtml);
-    }
-    childLog.info({ customerEmail }, 'Email notification sent for processed recharge');
-  }
+  await attemptNotification(() => notifyRechargeStatus(rechargeRef));
 
   childLog.info({ rechargeId, newStatus }, 'Recharge processed successfully');
   return { success: true, status: newStatus };
@@ -663,6 +718,7 @@ async function checkRechargePayment(data, context) {
   childLog.info({ status: rechargeData.status }, 'Checking recharge payment');
 
   if (rechargeData.status !== 'pending') {
+    if (rechargeData.statusNotifiedAtDelivery) await attemptNotification(() => notifyRechargeStatus(rechargeRef));
     return {
       found: true,
       processed: true,
@@ -752,7 +808,7 @@ async function checkRechargePayment(data, context) {
                     rechargeRef,
                     action: 'approve',
                     processedBy: null,
-                    paymentEmail: { uid: emailUid, uidValidity },
+                    paymentEmail: { uid: emailUid, uidValidity, matchedName: result.matchedName },
                   });
                 } catch (settleErr) {
                   const settleCode = settleErr instanceof HttpsError ? settleErr.details?.code : null;
@@ -776,21 +832,7 @@ async function checkRechargePayment(data, context) {
                   throw settleErr;
                 }
 
-                const msgTelegram = `✅ <b>Recarga Aprobada Automáticamente</b>\n\n👤 <b>Cliente:</b> ${rechargeData.customerName || 'N/A'}\n💵 <b>Monto:</b> $${(rechargeData.amount || 0).toLocaleString('es-CO')} COP\n📧 <b>Email detectado:</b> ${result.matchedName}`;
-                sendTelegramAdminNotification(tenantId, msgTelegram);
-
-                // Email al cliente — paridad golden con processRecharge (approved).
-                // allSettled: un fallo de SMTP NUNCA tumba el auto-approve.
-                await Promise.allSettled([
-                  (async () => {
-                    const autoCustomerDoc = await db.collection('customers').doc(rechargeData.userId).get();
-                    const autoCustomerEmail = autoCustomerDoc.exists ? autoCustomerDoc.data().email || '' : '';
-                    if (!autoCustomerEmail) return null;
-                    const autoNewBalance = autoCustomerDoc.exists ? (autoCustomerDoc.data().balance || 0) : 0;
-                    const autoEmailHtml = buildRechargeApprovedEmail({ amount: rechargeData.amount, newBalance: autoNewBalance });
-                    return sendEmail(tenantId, autoCustomerEmail, 'Recarga Aprobada', autoEmailHtml);
-                  })(),
-                ]);
+                await attemptNotification(() => notifyRechargeStatus(rechargeRef));
 
                 childLog.info({ rechargeId, newStatus: settled.newStatus, beneficiary: settled.beneficiaryPath }, 'Recharge auto-approved via IMAP');
 
@@ -863,6 +905,7 @@ async function getRechargeHistory(data, context) {
       resellerId: d.resellerId || null,
       provider: d.provider || 'qr',
       environment: d.environment || null,
+      ...(d.provider === 'wompi' && d.reconciliationRequired === true ? { reconciliationRequired: true } : {}),
       ...(d.provider === 'wompi' && d.feeQuote ? { feeQuote: d.feeQuote } : {}),
     };
   };

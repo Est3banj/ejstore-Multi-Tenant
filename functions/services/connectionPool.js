@@ -187,14 +187,14 @@ class IMAPConnectionPool {
           
           try {
             await conn.client.logout();
-          } catch {}
+          } catch { /* Unhealthy connections are removed even if logout fails. */ }
           pool.delete(id);
         }
 
         if (Date.now() - conn.lastUsed > CONNECTION_TTL_MS && conn.status === 'idle') {
           try {
             await conn.client.logout();
-          } catch {}
+          } catch { /* Expired connections are removed even if logout fails. */ }
           pool.delete(id);
         }
       }
@@ -214,12 +214,12 @@ class IMAPConnectionPool {
   async shutdown() {
     this.shuttingDown = true;
     
-    for (const [poolKey, timer] of this.healthCheckTimers.entries()) {
+    for (const timer of this.healthCheckTimers.values()) {
       clearInterval(timer);
     }
     this.healthCheckTimers.clear();
 
-    for (const [poolKey, pool] of this.pools.entries()) {
+    for (const pool of this.pools.values()) {
       for (const conn of pool.values()) {
         try {
           await conn.client.logout();

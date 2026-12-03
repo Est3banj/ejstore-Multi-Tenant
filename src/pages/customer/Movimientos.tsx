@@ -1,21 +1,35 @@
 import { motion } from 'framer-motion';
-import { ShoppingBag, Wallet, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
-import type { Purchase } from '../../types/marketplace';
+import { ShoppingBag, Wallet, ArrowUpRight, ArrowDownLeft, Gem } from 'lucide-react';
+import type { Purchase, DiamondOrder } from '../../types/marketplace';
+import { diamondStatusLabel } from '../../types/marketplace';
 
 interface MovimientosProps {
   purchases: Purchase[];
+  diamondOrders?: DiamondOrder[];
 }
 
-const Movimientos = ({ purchases }: MovimientosProps) => {
-  const movements = purchases
-    .map((p) => ({
-      id: p.id,
-      date: p.createdAt,
-      description: `Compra ${p.serviceName}`,
-      amount: -p.price,
-      type: 'purchase' as const,
-      status: p.status,
-    }))
+const Movimientos = ({ purchases, diamondOrders = [] }: MovimientosProps) => {
+  const purchaseMovements = purchases.map((p) => ({
+    id: p.id,
+    date: p.createdAt,
+    description: `Compra ${p.serviceName}`,
+    amount: -p.price,
+    type: 'purchase' as const,
+    statusLabel: p.status === 'active' ? 'Activo' : p.status,
+    status: p.status,
+  }));
+
+  const diamondMovements = diamondOrders.map((o) => ({
+    id: o.id,
+    date: o.createdAt,
+    description: `Diamantes ${o.serviceName}`,
+    amount: -o.price,
+    type: 'diamond' as const,
+    statusLabel: diamondStatusLabel(o.status),
+    status: o.status,
+  }));
+
+  const movements = [...purchaseMovements, ...diamondMovements]
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   if (movements.length === 0) {
@@ -32,7 +46,11 @@ const Movimientos = ({ purchases }: MovimientosProps) => {
     );
   }
 
-  const totalGastado = purchases.reduce((sum, p) => sum + p.price, 0);
+  const totalGastado =
+    purchases.reduce((sum, p) => sum + p.price, 0) +
+    diamondOrders
+      .filter((o) => o.status !== 'rejected')
+      .reduce((sum, o) => sum + o.price, 0);
 
   return (
     <div className="space-y-4">
@@ -75,8 +93,12 @@ const Movimientos = ({ purchases }: MovimientosProps) => {
               className="flex items-center justify-between px-5 py-4 hover:bg-gray-700/30 transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2 rounded-lg bg-red-500/20 shrink-0">
-                  <ShoppingBag size={16} className="text-red-400" />
+                <div className={`p-2 rounded-lg shrink-0 ${mov.type === 'diamond' ? 'bg-primary-500/20' : 'bg-red-500/20'}`}>
+                  {mov.type === 'diamond' ? (
+                    <Gem size={16} className="text-primary-400" />
+                  ) : (
+                    <ShoppingBag size={16} className="text-red-400" />
+                  )}
                 </div>
                 <div className="min-w-0">
                   <p className="text-white font-medium text-sm truncate">{mov.description}</p>
@@ -90,13 +112,17 @@ const Movimientos = ({ purchases }: MovimientosProps) => {
                 </div>
               </div>
               <div className="text-right shrink-0 ml-4">
-                <p className="text-red-400 font-semibold text-sm">
+                <p className={`font-semibold text-sm ${mov.status === 'rejected' ? 'text-gray-500 line-through' : 'text-red-400'}`}>
                   -${Math.abs(mov.amount).toLocaleString()}
                 </p>
                 <span className={`text-[10px] ${
-                  mov.status === 'active' ? 'text-green-400' : 'text-gray-500'
+                  mov.type === 'diamond'
+                    ? mov.status === 'pending' ? 'text-yellow-400' : mov.status === 'completed' ? 'text-green-400' : 'text-red-400'
+                    : mov.status === 'active' ? 'text-green-400' : 'text-gray-500'
                 }`}>
-                  {mov.status === 'active' ? 'Activo' : mov.status}
+                  {mov.type === 'diamond' && mov.status === 'rejected'
+                    ? 'Rechazado · Reembolsado'
+                    : mov.statusLabel}
                 </span>
               </div>
             </motion.div>

@@ -399,7 +399,7 @@ async function testEmailConnection(data, context) {
     return { success: true, message: 'Conexión exitosa' };
   } catch (err) {
     if (client) {
-      try { await client.logout(); } catch {}
+      try { await client.logout(); } catch { /* Preserve the original connection error. */ }
     }
     return {
       success: false,
@@ -428,7 +428,9 @@ async function checkEmailStatus(data, context) {
     return { connected: false, message: 'No hay configuración de correo' };
   }
 
-  const { email: cfgEmail, password: cfgPass, host: cfgHost, port: cfgPort } = config;
+  const cfgEmail = config.email;
+  const cfgPass = config.password;
+  const cfgHost = config.host;
 
   if (!cfgEmail || !cfgPass || !cfgHost) {
     return { connected: false, message: 'Configuración incompleta (falta email, password o host)' };
@@ -444,7 +446,7 @@ async function checkEmailStatus(data, context) {
     return { connected: true, message: 'Conectado IMAP exitosamente' };
   } catch (err) {
     if (client) {
-      try { imapPool.releaseConnection(targetTenantId, client); } catch {}
+      try { imapPool.releaseConnection(targetTenantId, client); } catch { /* Preserve the original connection error. */ }
     }
     return { connected: false, message: err.message || 'Error de conexión IMAP' };
   }

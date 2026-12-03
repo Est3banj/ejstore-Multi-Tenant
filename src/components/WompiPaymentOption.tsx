@@ -3,25 +3,30 @@ import { customCallable, customAdminCallable } from '../services/apiClient';
 import { getWompiWidgetController, loadWompiWidget, openWompiWidget, prepareWompiWidget, type WompiWidgetController } from '../utils/wompiWidget';
 import type { WompiCheckoutResponse } from '../types/wompi';
 import { useAuthStore } from '../store/authStore';
-import { auth, adminAuth } from '../services/firebase';
-import { WompiAmounts, formatWompiAmount, type WompiFeeQuote } from './WompiAmounts';
+import { auth } from '../services/firebase';
+import { WompiAmounts, type WompiFeeQuote } from './WompiAmounts';
+import { formatWompiAmount } from '../types/wompi';
+import { recentPayments, wompiOperationKey, finishWompiOperation } from '../utils/wompiSession';
 import { RechargeConditions } from './RechargeConditions';
 import { WompiPaymentResult, type WompiFinalStatus } from './WompiPaymentResult';
 import { RechargeResultContent } from './RechargeResultContent';
 
 type PreparedPayment = ReturnType<typeof prepareWompiWidget>;
-type PaymentView = 'idle' | 'checking' | 'pending' | 'unavailable' | WompiFinalStatus;
-// Ephemeral hints only: every restoration is reconciled against authenticated
-// history. Weak ownership prevents a checkout leaking into another session.
-const recentPayments = new WeakMap<object, Map<string, { payment: PreparedPayment; quote: WompiFeeQuote }>>();
-
-export function hasRecentWompiPayment(uid: string | undefined, role: string | null, tenantId?: string, panel = false) {
-  const firebaseSession = panel ? adminAuth : auth;
-  return !!firebaseSession.currentUser && !!recentPayments.get(firebaseSession.currentUser)?.has(`${uid || ''}:${panel ? role || '' : ''}:${tenantId || ''}:${panel}`);
-}
+type PaymentView = 'idle' | 'checking' | 'pending' | 'unavailable' | 'review' | WompiFinalStatus;
 
 export type WompiAvailability = 'loading' | 'available' | 'disabled' | 'error';
-interface Props { amount: string; tenantId?: string; rechargeId?: string; panel?: boolean; active?: boolean; hideAmounts?: boolean; onRetry?: () => void; onResolved?: (status: WompiFinalStatus, baseAmount: number) => void; onStatusChange?: (status: WompiFinalStatus) => void; onAvailabilityChange?: (status: WompiAvailability) => void }
+interface Props { amount: string; tenantId?: string; rechargeId?: string; panel?: boolean; active?: boolean; hideAmounts?: boolean; onRetry?: () => void; onResolved?: (status: WompiFinalStatus, baseAmount: number) => void; onStatusChange?: (status: WompiFinalStatus) => void; onAvailabilityChange?: (status: WompiAvailability, message?: string) => void }
+
+function availabilityFailure(error: unknown): string {
+  const failure = error as { code?: string; details?: { code?: string } } | null;
+  const code = failure?.code;
+  if (code === 'functions/failed-precondition' && failure?.details?.code === 'MEMBRESIA_PENDIENTE') {
+    return 'Wompi no está disponible para tu cuenta hasta que se revise tu membresía. Contactá con soporte antes de transferir dinero.';
+  }
+  if (code === 'functions/unauthenticated') return 'Volvé a iniciar sesión para consultar Wompi.';
+  if (code === 'functions/permission-denied') return 'No pudimos consultar Wompi para tu cuenta en esta tienda. Revisá la tienda seleccionada o volvé a iniciar sesión.';
+  return 'No se pudo consultar Wompi. Podés seguir usando QR o transferencia. Cerrá y volvé a abrir la recarga para reintentar.';
+}
 
 export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRechargeId, panel = false, active = true, hideAmounts = false, onRetry, onResolved, onStatusChange, onAvailabilityChange }: Props) {
   const [newFlow, setNewFlow] = useState(false);
@@ -43,12 +48,8 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
   const [dismissed, setDismissed] = useState(false);
   const [pendingNotice, setPendingNotice] = useState(false);
   const paymentFinal = ['approved', 'sandbox_approved', 'rejected'].includes(view);
-  const { user: clientUser, adminUser, role } = useAuthStore();
-  // The caller's explicit surface chooses the identity. A concurrently signed-in
-  // panel must never turn a customer checkout into a reseller checkout.
-  const user = panel ? adminUser : clientUser;
-  const firebaseSession = panel ? adminAuth : auth;
-  const session = `${user?.uid || ''}:${panel ? role || '' : ''}`;
+  const { user, role } = useAuthStore();
+  const session = `${user?.uid || ''}:${role || ''}`;
   const liveSession = useRef(session); liveSession.current = session;
   const context = `${session}:${tenantId}:${panel}:${amount}:${active}:${rechargeId}`;
   const liveContext = useRef(context); liveContext.current = context;
@@ -61,39 +62,52 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
   const pollExpired = useRef(false);
   const lastStatus = useRef<string>();
   const statusRequest = useRef(0);
-  const inFlight = useRef<{ generation: number; promise: Promise<string | undefined> }>();
-  const key = useRef(crypto.randomUUID());
+  const inFlight = useRef<{ generation: number; locator?: string; promise: Promise<string | undefined> }>();
+  const key = useRef<string>(crypto.randomUUID());
   const attemptAmount = useRef(amount);
   const generation = useRef(0);
   const busy = useRef(false);
   const callable = panel ? customAdminCallable : customCallable;
   const scope = `${session}:${tenantId || ''}:${panel}`;
   const remember = (prepared: PreparedPayment, receipt: WompiFeeQuote) => {
-    if (!firebaseSession.currentUser) return;
-    let entries = recentPayments.get(firebaseSession.currentUser);
-    if (!entries) { entries = new Map(); recentPayments.set(firebaseSession.currentUser, entries); }
+    if (!auth.currentUser) return;
+    let entries = recentPayments.get(auth.currentUser);
+    if (!entries) { entries = new Map(); recentPayments.set(auth.currentUser, entries); }
     entries.set(scope, { payment: prepared, quote: receipt });
   };
 
   useEffect(() => {
-    let active = true;
-    onAvailabilityChange?.('loading');
+    let active = true, checking = false, enabled = false;
     setAvailable(false); setCheckout(''); setQuote(null); setError(''); setAvailabilityError('');
-    callable<{ enabled: boolean; environment?: string }>('getWompiAvailability', { tenantId, ...(rechargeId ? { rechargeId } : {}) })
-      .then(result => {
-        if (active) { setAvailable(result.data.enabled === true); setEnvironment(result.data.environment || ''); onAvailabilityChange?.(result.data.enabled === true ? 'available' : 'disabled'); }
-      }).catch(() => { if (active) { setAvailabilityError('No se pudo consultar Wompi. Podés seguir usando QR o transferencia.'); onAvailabilityChange?.('error'); } });
-    return () => { active = false; };
+    const refresh = () => {
+      // Recover a stale disabled/error result after configuration in another tab.
+      // Do not duplicate an in-flight read or interrupt an available payment.
+      if (!active || checking || enabled || document.visibilityState !== 'visible') return;
+      checking = true;
+      setAvailabilityError(''); onAvailabilityChange?.('loading');
+      void callable<{ enabled: boolean; environment?: string }>('getWompiAvailability', { tenantId, ...(rechargeId ? { rechargeId } : {}) })
+        .then(result => {
+          if (!active) return;
+          enabled = result.data.enabled === true;
+          setAvailable(enabled); setEnvironment(result.data.environment || ''); onAvailabilityChange?.(enabled ? 'available' : 'disabled');
+        }).catch(error => { if (active) { const message = availabilityFailure(error); setAvailabilityError(message); onAvailabilityChange?.('error', message); } })
+        .finally(() => { checking = false; });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [tenantId, rechargeId, callable, onAvailabilityChange, session]);
 
   useEffect(() => {
     generation.current++; busy.current = false;
+    const epoch = generation;
     widgetController.current = undefined;
     setCheckout(''); setPayment(null); setFallback(false); setWidgetOpen(false); setView('idle'); setDismissed(false); setPendingNotice(false); lastStatus.current = undefined;
     setQuote(null); setQuoteHash(''); setError(''); setLoading(false);
-    key.current = crypto.randomUUID();
-    return () => { generation.current++; clearTimeout(pollTimer.current); clearTimeout(deadlineTimer.current); };
-  }, [amount, rechargeId, tenantId, panel, session]);
+    key.current = wompiOperationKey(scope, amount);
+    return () => { epoch.current++; clearTimeout(pollTimer.current); clearTimeout(deadlineTimer.current); };
+  }, [amount, rechargeId, tenantId, panel, session, scope]);
   useEffect(() => {
     // Switching to QR invalidates only outstanding UI work. It never cancels a
     // committed payment or writes a synthetic cancellation on browser events.
@@ -102,7 +116,7 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
 
   useEffect(() => {
     if (!available || !active) return;
-    const remembered = firebaseSession.currentUser && recentPayments.get(firebaseSession.currentUser)?.get(scope);
+    const remembered = auth.currentUser && recentPayments.get(auth.currentUser)?.get(scope);
     const prepared = payment || remembered?.payment;
     if (!prepared || (rechargeId && prepared.config.reference !== rechargeId)) return;
     widgetController.current = getWompiWidgetController(prepared.config);
@@ -135,27 +149,33 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
   }, [active, available, payment, context]);
 
   useEffect(() => {
-    if (paymentFinal && active && stateContext === context) onStatusChange?.(view as WompiFinalStatus);
-  }, [paymentFinal, active, view, onStatusChange, stateContext, context]);
+    if (paymentFinal && active && stateContext === context) {
+      if (view === 'approved' || view === 'sandbox_approved') finishWompiOperation(scope, amount, key.current);
+      onStatusChange?.(view as WompiFinalStatus);
+    }
+  }, [paymentFinal, active, view, onStatusChange, stateContext, context, scope, amount]);
 
   useEffect(() => {
     if (!paymentFinal || !active || stateContext !== context) return;
     if (widgetController.current?.isOpen()) { widgetController.current.close(); return; }
     if (quote && !widgetOpen && onResolved) {
-      if (firebaseSession.currentUser) recentPayments.get(firebaseSession.currentUser)?.delete(scope);
+      if (auth.currentUser) recentPayments.get(auth.currentUser)?.delete(scope);
       onResolved(view as WompiFinalStatus, quote.baseAmount);
     }
   }, [paymentFinal, active, stateContext, context, widgetOpen, view, quote, onResolved, scope]);
 
   const guard = () => {
-    const current = generation.current, owner = liveSession.current, firebaseUser = firebaseSession.currentUser, capturedContext = context;
-    return () => generation.current === current && liveSession.current === owner && liveContext.current === capturedContext && firebaseSession.currentUser === firebaseUser;
+    const current = generation.current, owner = liveSession.current, firebaseUser = auth.currentUser, capturedContext = context;
+    return () => generation.current === current && liveSession.current === owner && liveContext.current === capturedContext && auth.currentUser === firebaseUser;
   };
 
-  const readStatus = async (prepared: NonNullable<typeof payment>, valid: () => boolean, attempt = 0) => {
+  const readStatus = async (prepared: NonNullable<typeof payment>, valid: () => boolean, attempt = 0): Promise<string | undefined> => {
     if (!valid()) return;
-    if (lastStatus.current && ['approved', 'sandbox_approved', 'rejected'].includes(lastStatus.current)) return lastStatus.current;
-    if (inFlight.current?.generation === generation.current) return inFlight.current.promise;
+    if (inFlight.current?.generation === generation.current) {
+      if (inFlight.current.locator === prepared.transactionId) return inFlight.current.promise;
+      await inFlight.current.promise;
+      return valid() ? readStatus(prepared, valid, attempt) : undefined;
+    }
     clearTimeout(pollTimer.current);
     if (attempt === 0) {
       clearTimeout(deadlineTimer.current); pollExpired.current = false;
@@ -173,21 +193,28 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
     const promise = (async () => { try {
       // An SDK id is only a locator. Only the backend can verify its merchant,
       // frozen total and reference and invoke the same settlement as a webhook.
+      let verificationUnknown = false;
+      let review = false;
       {
         try {
-          await callable('reconcileWompiPayment', { tenantId, rechargeId: prepared.config.reference,
+          const verification = await callable<{ verificationPending?: boolean; reconciliationRequired?: boolean }>('reconcileWompiPayment', { tenantId, rechargeId: prepared.config.reference,
             ...(prepared.transactionId ? { transactionId: prepared.transactionId } : {}) });
           if (!valid()) return;
+          verificationUnknown = verification.data.verificationPending === true;
+          review = verification.data.reconciliationRequired === true;
           setError('');
         } catch {
           if (!valid()) return;
+          verificationUnknown = !!prepared.transactionId;
           setError('No pudimos verificar con Wompi. Conservamos tu pago; volvé a actualizar el estado.');
         }
       }
-      const response = await callable<{ recharges: Array<{ id: string; status: string; userId?: string; tenantId?: string; provider?: string }> }>('getRechargeHistory', {});
+      const response = await callable<{ recharges: Array<{ id: string; status: string; userId?: string; tenantId?: string; provider?: string; reconciliationRequired?: boolean }> }>('getRechargeHistory', {});
       if (!valid() || request !== statusRequest.current) return;
       const row = response.data.recharges?.find(row => row.id === prepared.config.reference && row.provider === 'wompi' && row.tenantId === tenantId && row.userId === user?.uid);
       const status = row?.status;
+      if (review || row?.reconciliationRequired) { lastStatus.current = undefined; clearTimeout(deadlineTimer.current); setView('review'); return; }
+      if (verificationUnknown) { lastStatus.current = undefined; clearTimeout(deadlineTimer.current); setView('unavailable'); return; }
       if (!status || !['pending', 'approved', 'sandbox_approved', 'rejected'].includes(status)) { lastStatus.current = undefined; clearTimeout(deadlineTimer.current); setView('unavailable'); return; }
       lastStatus.current = status;
       // A test checkout can never claim real credit, even with an inconsistent
@@ -203,7 +230,7 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
     } catch { if (valid() && request === statusRequest.current) { clearTimeout(deadlineTimer.current); lastStatus.current = undefined; setView('unavailable'); } }
     finally { if (request === statusRequest.current) inFlight.current = undefined; }
     })();
-    inFlight.current = { generation: generation.current, promise };
+    inFlight.current = { generation: generation.current, locator: prepared.transactionId, promise };
     return promise;
   };
 
@@ -235,7 +262,9 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
     if (!payment || paymentFinal || busy.current || widgetOpen || !active) return;
     busy.current = true; setLoading(true); setError('');
     const valid = guard();
-    try { if (await readStatus(payment, valid) === 'pending' && valid()) await launch(payment, valid); }
+    // Reopening a provider checkout can submit ANOTHER transaction with the
+    // same reference. Recovery is observation only, never a second handoff.
+    try { await readStatus(payment, valid); }
     catch (error) { if (valid()) setError(error instanceof Error ? error.message : 'No se pudo abrir Wompi.'); }
     finally { if (valid()) { busy.current = false; setLoading(false); } }
   };
@@ -245,7 +274,7 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
     if (!rechargeId && (!/^\d+$/.test(amount.trim()) || !Number.isSafeInteger(Number(amount)) || Number(amount) < 1000)) {
       setError('Ingresá un monto válido (mínimo $1,000 COP).'); return;
     }
-    if (attemptAmount.current !== amount) { key.current = crypto.randomUUID(); attemptAmount.current = amount; }
+    if (attemptAmount.current !== amount) { key.current = wompiOperationKey(scope, amount); attemptAmount.current = amount; }
     busy.current = true; setLoading(true); setError('');
     const valid = guard();
     try {
@@ -253,9 +282,12 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
         // A page reload has no signed checkout in memory. Read the owned row
         // BEFORE asking for its frozen configuration: the webhook may have won.
         setView('checking');
-        const history = await callable<{ recharges: Array<{ id: string; userId?: string; tenantId?: string; provider?: string; status: string; amount: number; environment?: string; feeQuote?: WompiFeeQuote }> }>('getRechargeHistory', {});
+        await callable('reconcileWompiPayment', { tenantId, rechargeId });
+        if (!valid()) return;
+        const history = await callable<{ recharges: Array<{ id: string; userId?: string; tenantId?: string; provider?: string; status: string; amount: number; environment?: string; feeQuote?: WompiFeeQuote; reconciliationRequired?: boolean }> }>('getRechargeHistory', {});
         if (!valid()) return;
         const row = history.data.recharges?.find(row => row.id === rechargeId && row.userId === user?.uid && row.tenantId === tenantId && row.provider === 'wompi');
+        if (row?.reconciliationRequired) { setView('review'); return; }
         if (!row || !['pending', 'approved', 'sandbox_approved', 'rejected'].includes(row.status)) { setView('unavailable'); return; }
         if (row.status !== 'pending') {
           const receipt = row.feeQuote || { version: 1, currency: 'COP', baseAmount: row.amount, processingFee: 0, totalAmount: row.amount };
@@ -264,13 +296,13 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
           setView(row.status === 'approved' && row.environment === 'test' ? 'sandbox_approved' : row.status as WompiFinalStatus);
           return;
         }
-        setView('idle');
+        setView('pending');
       }
       const result = await callable<WompiCheckoutResponse & { quoteHash?: string }>(rechargeId ? 'createWompiCheckout' : 'getWompiQuote', {
         tenantId, ...(rechargeId ? { rechargeId } : { amount: Number(amount) }),
       });
       if (!valid()) return;
-      const prepared = rechargeId ? prepareWompiWidget(result.data, window.location.origin, tenantId, panel) : null;
+      const prepared = rechargeId ? prepareWompiWidget(result.data, window.location.origin, tenantId) : null;
       if (prepared && prepared.config.reference !== rechargeId) throw new Error('Detalle del pago Wompi inválido.');
       const url = prepared?.url || '';
       const cents = url ? Number(new URL(url).searchParams.get('amount-in-cents')) : (result.data.feeQuote?.totalAmount ?? NaN) * 100;
@@ -304,7 +336,7 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
         tenantId, amount: quote.baseAmount, idempotencyKey: key.current, expectedQuoteHash: quoteHash,
       });
       if (!valid()) return;
-      const prepared = prepareWompiWidget(result.data, window.location.origin, tenantId, panel);
+      const prepared = prepareWompiWidget(result.data, window.location.origin, tenantId);
       const url = prepared.url;
       if (result.data.feeQuote?.version !== quote.version || result.data.feeQuote?.currency !== quote.currency ||
           result.data.feeQuote?.baseAmount !== quote.baseAmount || result.data.feeQuote?.processingFee !== quote.processingFee || result.data.feeQuote?.totalAmount !== quote.totalAmount ||
@@ -312,7 +344,8 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
       setCheckout(url);
       setPayment(prepared); setEnvironment(prepared.environment);
       remember(prepared, quote);
-      await launch(prepared, valid);
+      if (result.data.resumeOnly) await readStatus(prepared, valid);
+      else await launch(prepared, valid);
     } catch (err) {
       if (valid()) {
         const message = err instanceof Error ? err.message : 'No se pudo continuar con Wompi. Revisá el historial antes de reintentar.';
@@ -323,27 +356,27 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
   };
 
   const retry = () => {
-    if (firebaseSession.currentUser) recentPayments.get(firebaseSession.currentUser)?.delete(scope);
+    if (auth.currentUser) recentPayments.get(auth.currentUser)?.delete(scope);
     generation.current++; clearTimeout(pollTimer.current); clearTimeout(deadlineTimer.current); busy.current = false;
-    key.current = crypto.randomUUID();
+    key.current = wompiOperationKey(scope, amount, true);
     setPayment(null); setQuote(null); setQuoteHash(''); setCheckout(''); setView('idle'); setDismissed(false); setPendingNotice(false); lastStatus.current = undefined; setError(''); setLoading(false); setFallback(false);
     setNewFlow(true);
     onRetry?.();
   };
-  const dismissResult = () => { setDismissed(true); if (firebaseSession.currentUser) recentPayments.get(firebaseSession.currentUser)?.delete(scope); };
+  const dismissResult = () => { setDismissed(true); if (auth.currentUser) recentPayments.get(auth.currentUser)?.delete(scope); };
   if (stateContext !== context) return null;
   if (!available) return availabilityError && !onAvailabilityChange ? <p role="alert" className="text-sm text-amber-300">{availabilityError}</p> : null;
   return <div className="space-y-3">
     {environment === 'test' && <span className="inline-block rounded bg-amber-400/10 px-2 py-1 text-xs text-amber-300">Prueba</span>}
     {quote && !hideAmounts && <WompiAmounts amount={quote.baseAmount} feeQuote={quote} environment={environment} status={view} />}
-    <RechargeConditions />
-    {onResolved && view === 'pending' && pendingNotice && !providerDialogOpen ? <RechargeResultContent success={false} pending title="Recarga en proceso" message="El servidor aún no confirmó el pago. Consultá el estado en el historial. No repitas el pago.">{null}</RechargeResultContent> : view !== 'idle' && <div role="status" aria-hidden={providerDialogOpen || undefined} aria-live={providerDialogOpen ? 'off' : 'polite'} aria-busy={view === 'checking'} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-gray-300">
+    <RechargeConditions sandbox={environment === 'test'} />
+    {onResolved && view === 'pending' && pendingNotice && !providerDialogOpen ? <RechargeResultContent success={false} pending title="Recarga en proceso" message="El pago todavía no está confirmado. Consultá el estado en el historial. No repitas el pago.">{null}</RechargeResultContent> : view !== 'idle' && <div role="status" aria-hidden={providerDialogOpen || undefined} aria-live={providerDialogOpen ? 'off' : 'polite'} aria-busy={view === 'checking'} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-gray-300">
       {view === 'checking' && !widgetOpen && <span aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-primary-400/25 border-t-primary-400 motion-reduce:animate-none" />}
-      <span>{view === 'checking' ? 'Estamos verificando tu pago…' : view === 'pending' ? 'Esperando confirmación Wompi. Podés cerrar y volver después.' : view === 'unavailable' ? 'No pudimos consultar el estado. Actualizá antes de continuar.' : view === 'sandbox_approved' ? 'Prueba aprobada sin saldo real' : view === 'approved' ? 'Pago aprobado' : 'Pago rechazado'}</span>
+      <span>{view === 'checking' ? 'Estamos verificando tu pago…' : view === 'pending' ? 'Esperando confirmación Wompi. No repitas el pago. Podés cerrar y consultar después.' : view === 'unavailable' ? 'No pudimos verificar este intento. No repitas el pago; actualizá el estado o contactá con soporte.' : view === 'review' ? 'Detectamos otro pago aprobado para esta recarga. Requiere revisión de soporte; no repitas el pago.' : view === 'sandbox_approved' ? 'Prueba aprobada sin saldo real' : view === 'approved' ? 'Pago aprobado' : 'Pago rechazado'}</span>
     </div>}
     {paymentFinal ? null : payment && quote ? <button type="button" disabled={loading || widgetOpen || view === 'checking'} onClick={reopen}
       className="block w-full touch-manipulation select-none rounded-xl bg-primary-600 p-4 text-center font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400 active:bg-primary-700 disabled:opacity-50">
-      {view === 'checking' ? 'Verificando…' : loading ? 'Abriendo Wompi…' : widgetOpen ? 'Wompi abierto' : view === 'idle' ? `Continuar a Wompi por ${formatWompiAmount(quote.totalAmount)}` : 'Volver a Wompi'}</button>
+      {view === 'checking' ? 'Verificando…' : loading ? 'Consultando…' : widgetOpen ? 'Wompi abierto' : 'Consultar estado del pago'}</button>
       : quote ? <button type="button" disabled={loading} onClick={continueCheckout}
         className="w-full touch-manipulation select-none rounded-xl bg-primary-600 p-4 font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400 active:bg-primary-700 disabled:opacity-50">
         {loading ? 'Abriendo Wompi…' : `Continuar a Wompi por ${formatWompiAmount(quote.totalAmount)}`}
@@ -358,15 +391,15 @@ export function WompiPaymentOption({ amount, tenantId, rechargeId: existingRecha
     </div>}
     {quote && active && !onResolved && ((paymentFinal && !dismissed) || (view === 'pending' && pendingNotice)) && <WompiPaymentResult key={view} status={view as WompiFinalStatus | 'pending'} baseAmount={quote.baseAmount} onClose={paymentFinal ? dismissResult : () => setPendingNotice(false)} onRetry={retry} canRetry={!widgetOpen} providerOpen={providerDialogOpen} />}
     {view === 'rejected' && dismissed && <button type="button" disabled={widgetOpen} onClick={retry} className="min-h-[44px] w-full touch-manipulation select-none rounded-xl bg-primary-600 p-3 font-semibold text-white focus-visible:outline focus-visible:outline-2 active:bg-primary-700 disabled:opacity-50">Volver a intentar</button>}
-    {fallback && !paymentFinal && checkout && <a className="block touch-manipulation p-2 text-sm text-primary-300 underline" href={checkout} rel="noopener noreferrer"
+     {fallback && !paymentFinal && checkout && <button type="button" className="block min-h-[44px] touch-manipulation p-2 text-sm text-primary-300 underline"
       onClick={async event => {
         event.preventDefault();
         if (!payment || busy.current || !active) return;
         busy.current = true; setLoading(true);
         const valid = guard();
-        try { if (await readStatus(payment, valid) === 'pending' && valid()) window.location.assign(checkout); }
+         try { await readStatus(payment, valid); }
         finally { if (valid()) { busy.current = false; setLoading(false); } }
-      }}>Abrir checkout externo</a>}
+       }}>Consultar pago antes de continuar</button>}
     {import.meta.env.DEV && fallback && checkout && !new URL(checkout).searchParams.has('redirect-url') &&
       <p className="text-xs text-amber-300">Sandbox local: Wompi bloquea el retorno a localhost. Al terminar, volvé con Atrás al historial y tocá Actualizar. No crees otra recarga.</p>}
     {error && <p role="alert" className="text-sm text-red-400">{error}</p>}

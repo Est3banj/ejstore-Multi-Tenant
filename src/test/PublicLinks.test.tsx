@@ -5,11 +5,11 @@ import MisClientes from '../pages/reseller/MisClientes';
 import VerCuenta from '../pages/public/VerCuenta';
 
 const boundary = vi.hoisted(() => {
-  const session = { getIdToken: vi.fn(async () => 'synthetic-panel-token'), getIdTokenResult: vi.fn(async () => ({ token: 'synthetic-panel-token', claims: { role: 'reseller' } })) };
-  return { getDocs: vi.fn(), writes: vi.fn(), fetch: vi.fn(), auth: { currentUser: session, authStateReady: vi.fn(async () => {}) } };
+  const session = { getIdTokenResult: vi.fn(async () => ({ token: 'synthetic-panel-token', claims: { role: 'reseller' } })) };
+  return { getDocs: vi.fn(), writes: vi.fn(), fetch: vi.fn(), auth: { currentUser: session as typeof session | null, authStateReady: vi.fn(async () => {}) } };
 });
-vi.mock('../services/firebase', () => ({ db: {}, adminDb: {}, auth: boundary.auth, adminAuth: boundary.auth }));
-vi.mock('../store/authStore', () => ({ useAuthStore: () => ({ adminUser: { uid: 'owner' } }) }));
+vi.mock('../services/firebase', () => ({ db: {}, auth: boundary.auth }));
+vi.mock('../store/authStore', () => ({ useAuthStore: () => ({ user: { uid: 'owner' } }) }));
 vi.mock('sweetalert2', () => ({ default: { fire: vi.fn() } }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db: unknown, path: string) => ({ path }), query: (ref: unknown) => ref,
@@ -45,7 +45,7 @@ it('public viewer keeps anonymous bearer-token lookup through API and displays g
   boundary.fetch.mockResolvedValue(new Response(JSON.stringify({ error: { code: 'not-found', message: 'Link no disponible' } }), { status: 404 }));
   // Public calls use getIdToken only if signed in; simulate an anonymous viewer.
   const previous = boundary.auth.currentUser;
-  boundary.auth.currentUser = null as any;
+  boundary.auth.currentUser = null;
   try {
     render(<MemoryRouter initialEntries={['/cuenta/LegacyMixedCaseToken1']}><Routes><Route path="/cuenta/:token" element={<VerCuenta />} /></Routes></MemoryRouter>);
     fireEvent.change(screen.getByLabelText('Caso'), { target: { value: 'netflix' } });
@@ -61,7 +61,7 @@ it('public viewer keeps anonymous bearer-token lookup through API and displays g
 });
 
 it('public viewer renders the actual metadata-only API contract without requiring copied credentials', async () => {
-  boundary.auth.currentUser = null as any;
+  boundary.auth.currentUser = null;
   boundary.fetch.mockResolvedValue(new Response(JSON.stringify({ result: {
     success: true, account: { serviceName: 'Synthetic service', status: 'active',
       createdAt: '2026-11-27T12:00:00Z', expiresAt: '2026-12-27T12:00:00Z' },

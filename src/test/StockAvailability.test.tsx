@@ -9,9 +9,10 @@ import Catalogo from '../pages/reseller/CatalogoMayorista';
 import { getAvailableServiceStock } from '../services/marketplace';
 import { getServiceById, getWholesaleServices } from '../services/firestore';
 
-const h = vi.hoisted(() => ({ app: {} as any, auth: {} as any }));
+interface AuthFixture { user?: { uid: string }; customer?: { uid: string; balance: number } }
+const h = vi.hoisted(() => ({ app: {} as Record<string, unknown>, auth: {} as AuthFixture }));
 vi.mock('../context/AppContext', () => ({ useApp: () => h.app }));
-vi.mock('../store/authStore', () => ({ useAuthStore: (selector?: any) => selector ? selector(h.auth) : h.auth }));
+vi.mock('../store/authStore', () => ({ useAuthStore: (selector?: (state: AuthFixture) => unknown) => selector ? selector(h.auth) : h.auth }));
 vi.mock('../store', () => ({ useEffectiveTenantId: () => 't1' }));
 vi.mock('../services/apiClient', () => ({ customCallable: vi.fn().mockResolvedValue({ data: {} }) }));
 vi.mock('../services/marketplace', () => ({
@@ -33,7 +34,7 @@ beforeEach(() => {
   vi.mocked(getServiceById).mockResolvedValue(service as never);
   vi.mocked(getWholesaleServices).mockResolvedValue([service] as never);
   h.app = { settings: { whatsappNumber: '3100000000' }, tenant: { id: 't1' }, services: [service] };
-  h.auth = { adminUser: { uid: 'reseller' }, user: { uid: 'owner' }, customer: { uid: 'owner', balance: 100000 } };
+  h.auth = { user: { uid: 'owner' }, customer: { uid: 'owner', balance: 100000 } };
 });
 
 describe('Unknown availability is not zero or by-order', () => {

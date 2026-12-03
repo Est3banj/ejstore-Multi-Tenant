@@ -4,7 +4,7 @@ import { Search, Loader, Copy, CheckCircle2, AlertCircle, Mail, X } from 'lucide
 import { useAuthStore } from '../../store/authStore';
 import { extraerCodigo } from '../../services/marketplace';
 import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
-import { adminDb } from '../../services/firebase';
+import { db } from '../../services/firebase';
 
 interface CodeResult {
   success: boolean;
@@ -41,8 +41,8 @@ const DOMINIOS = [
 ];
 
 const ConsultarCodigo = (): JSX.Element => {
-  const { adminUser } = useAuthStore();
-  const uid = adminUser?.uid || '';
+  const { user } = useAuthStore();
+  const uid = user?.uid || '';
 
   // Form
   const [correo, setCorreo] = useState('');
@@ -91,7 +91,7 @@ const ConsultarCodigo = (): JSX.Element => {
       setSearchingEmail(true);
       try {
         const q = query(
-          collection(adminDb, 'purchases'),
+          collection(db, 'purchases'),
           where('resellerId', '==', uid),
           orderBy('createdAt', 'desc'),
           limit(100)
@@ -156,7 +156,7 @@ const ConsultarCodigo = (): JSX.Element => {
       }
 
       const q = query(
-        collection(adminDb, 'purchases'),
+        collection(db, 'purchases'),
         where('resellerId', '==', uid),
         orderBy('createdAt', 'desc'),
         limit(50)
@@ -211,8 +211,8 @@ const ConsultarCodigo = (): JSX.Element => {
           return prev - 1;
         });
       }, 1000);
-    } catch (err: any) {
-      setError(err.message || 'Error al extraer el código');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al extraer el código');
       setStatusMsg('Error al extraer el código.');
     } finally {
       setExtracting(false);
