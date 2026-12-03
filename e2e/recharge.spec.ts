@@ -18,10 +18,10 @@ test.describe('Recarga → aprobación admin (money flow)', () => {
   test('cliente solicita recarga con phone → admin aprueba → saldo refleja incremento', async ({
     browser,
   }) => {
-    test.skip(
-      !clientEmail || !clientPassword || !adminEmail || !adminPassword,
-      'Definí E2E_CLIENT_EMAIL, E2E_CLIENT_PASSWORD, E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWORD',
-    );
+    expect(
+      Boolean(clientEmail && clientPassword && adminEmail && adminPassword),
+      'Configurá las credenciales E2E de cliente y administrador en el entorno',
+    ).toBe(true);
 
     const clientContext = await browser.newContext();
     const client = await clientContext.newPage();

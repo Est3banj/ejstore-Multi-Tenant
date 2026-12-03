@@ -428,7 +428,9 @@ async function checkEmailStatus(data, context) {
     return { connected: false, message: 'No hay configuración de correo' };
   }
 
-  const { email: cfgEmail, password: cfgPass, host: cfgHost } = config;
+  const cfgEmail = config.email;
+  const cfgPass = config.password;
+  const cfgHost = config.host;
 
   if (!cfgEmail || !cfgPass || !cfgHost) {
     return { connected: false, message: 'Configuración incompleta (falta email, password o host)' };
