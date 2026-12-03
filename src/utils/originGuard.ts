@@ -15,6 +15,19 @@ export const ADMIN_ORIGIN = 'https://admin.ejstreaming.shop';
 
 const APP_DOMAIN = 'ejstreaming.shop';
 const ADMIN_HOST = `admin.${APP_DOMAIN}`;
+const hasURLWhitespace = (value: string): boolean =>
+  [...value].some(char => char.charCodeAt(0) <= 32 || char.charCodeAt(0) === 127);
+
+// Assign URL components separately: a return path can never become an authority.
+// Reject non-browser-shaped inputs rather than interpreting a second URL.
+const canonicalTarget = (origin: typeof APP_ORIGIN | typeof ADMIN_ORIGIN, pathname: string, search: string): string | null => {
+  if (!pathname.startsWith('/') || pathname.startsWith('//') || /[\\?#]/.test(pathname) || hasURLWhitespace(pathname)) return null;
+  if ((search !== '' && !search.startsWith('?')) || search.includes('#') || hasURLWhitespace(search)) return null;
+  const target = new URL(origin);
+  target.pathname = pathname;
+  target.search = search;
+  return target.href;
+};
 
 // ejstreaming.shop o cualquier subdominio (mitienda., www., admin., …)
 export const isAppHostname = (hostname: string): boolean =>
@@ -33,7 +46,7 @@ export const adminPanelRedirectTarget = (
 ): string | null => {
   if (!pathname.startsWith('/admin')) return null;
   if (!isAppHostname(hostname) || isAdminHostname(hostname)) return null;
-  return `${ADMIN_ORIGIN}${pathname}${search}`;
+  return canonicalTarget(ADMIN_ORIGIN, pathname, search);
 };
 
 // Surface de cliente servida desde el origin admin → vuelta al apex
@@ -44,5 +57,5 @@ export const customerSurfaceRedirectTarget = (
   search: string
 ): string | null => {
   if (!isAdminHostname(hostname)) return null;
-  return `${APP_ORIGIN}${pathname}${search}`;
+  return canonicalTarget(APP_ORIGIN, pathname, search);
 };

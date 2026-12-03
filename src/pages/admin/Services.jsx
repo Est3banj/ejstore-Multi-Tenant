@@ -841,7 +841,9 @@ const Services = () => {
                             e.stopPropagation();
                             if (window.confirm('¿Eliminar esta cuenta y todos sus perfiles?')) {
                               deleteAccount(editingService.id, account.id, db).then(() => {
-                                loadAccounts(editingService.id);
+                                return loadAccounts(editingService.id);
+                              }).catch(() => {
+                                alert('No se pudo eliminar la cuenta. Intenta de nuevo.');
                               });
                             }
                           }}

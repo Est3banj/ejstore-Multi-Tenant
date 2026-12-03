@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "sourceMode": "current",
+  "derivation": {
+    "sourceRef": "e5afe3c7e47dfb1c031739e6785fb701b246bf04",
+    "historicalManifestPath": "rules/containment/manifest.json",
+    "historicalManifestSHA256": "2d6fed0263945305105bf1ebb308bb83703984b52a0f8e096e2360db8627007e",
+    "historicalSnapshotHead": "20da1f05c899daae8f1af2eb389a763e3c313ce7",
+    "patchFormat": "git diff --no-ext-diff --no-textconv --no-color --no-renames --binary --unified=3 --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ SOURCE_REF -- path",
+    "patchesSHA256": "3d4daa21d3d0badb9de9a5cf49a6e61e8ba1baa0bb67f5138c8548895a047b41",
+    "remoteFreshnessRevalidated": false,
+    "publicationAuthorized": false
+  },
+  "changes": {
+    "rules/containment/revalidate.cjs": {
+      "baseSHA256": "9c96fa3014da736fa034adf7ae09b0ea6c86c90efdd0b0d3d718ab277cecd999",
+      "bytes": 3059,
+      "sha256": "4fc6a6ac5e348d1d49307e4afb8c7ec43d80cc098edaa601f621da67528426ac",
+      "patchSHA256": "440468c6500dc083588c1334b6eec5d30e750ef6a190d416dc1b56063224cc22"
+    },
+    "rules/containment/verify.mjs": {
+      "baseSHA256": "cfa72d02d1533fe0ae3159d2b5621872bb86d41c3f694ad36f097f0490ec1272",
+      "bytes": 6136,
+      "sha256": "81c7a7c9b79a79a450005c424695efc20a171cfacf77413f1db7755e26d7d5be",
+      "patchSHA256": "e348047c1b19e61fa7c744510d248f1857b77339f2c3edd5b41da48fa65cf464"
+    },
+    "tests/security-rules/containment.test.mjs": {
+      "baseSHA256": "e1b348be9364e8e4148f00223cdf4331649936700573f40aae8fee39faf11c2f",
+      "bytes": 22043,
+      "sha256": "7d6ee2f656d9d9a1244573de49218d0371cb7a36a3082dedc7bccbf409d8f8e2",
+      "patchSHA256": "0e0dcde111d19c2f7f3b48d88c3e85220eb45b411fa7e8f6b77c87816c214a64"
+    },
+    "tests/security-rules/run-containment.mjs": {
+      "baseSHA256": "506059e8bb5a9deee451ea65bab03a8005d13c1cdc7657267daec1cc8d474f55",
+      "bytes": 5327,
+      "sha256": "22a29cb553c4165585391b7719f53a6a9954157b9f860291f9a277cf6ec118af",
+      "patchSHA256": "457e1246512297f917df78ddf6bca769c6a4e1a4e19d345664d910c4d6e8db2e"
+    }
+  },
+  "newSources": {
+    "rules/containment/CURRENT.md": {
+      "bytes": 3640,
+      "sha256": "ea6b597c0dba193cd83ca8d194fa636693c16cec91741acae44b288e67c9e1c0"
+    },
+    "rules/containment/source-manifest.mjs": {
+      "bytes": 6519,
+      "sha256": "c2634570f91ff89875026e381a11f3a950dc97c2dcea130cc182f8af45a9ff5a"
+    },
+    "scripts/containment-source.test.mjs": {
+      "bytes": 7275,
+      "sha256": "e7f6dd36faaf7da257f2e42b23e6c9a72ce785f8e3466b94e4aff3fefcbf79b6"
+    }
+  }
+}

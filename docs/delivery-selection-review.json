@@ -1,5 +1,12 @@
 {
   "schemaVersion": 1,
+  "sonarLocalReview": {
+    "analyzedHead": "e5afe3c7e47dfb1c031739e6785fb701b246bf04",
+    "scope": "PR3 new-code BUG/VULNERABILITY issues only; local source remediation and offline/emulator tests. No remote classification, suppression, publication or build.",
+    "inventory": "Only explicit paths added below; committed966d00d anchor, b463d89 base and negative drift tests retained. Regenerated selection contains current source and patch hashes, not commit authorization.",
+    "recipe": "trace.mjs bytes changed: future recipeSHA256 must be recomputed from all eight RECIPE_FILES. Existing historical recipe20da1 manifests and hashes remain historical, never evidence for these local bytes. No artifact generated.",
+    "containmentCoherence": "Explicit current/historical selection with externally supplied reviewed manifest SHA256. manifest.current.json derives from the unchanged historical manifest committed at e5afe3c7; fixed four-file patch delta (three tooling changes plus test-selector integration) and three new sources only. Unknown paths, changed provenance, source/evidence drift and fallback are rejected. New CURRENT.md documents direct512+14 commands; historical golden bytes remain unchanged."
+  },
   "remoteReconciliation": {
     "reviewedAt": "2026-12-03",
     "branch": "ops/reconcile-delivery-d3c8d39",
@@ -752,6 +759,25 @@
     ]
   },
   "additionalReviewedPaths": [
+    "rules/containment/CURRENT.md",
+    "rules/containment/manifest.current.json",
+    "rules/containment/source-manifest.mjs",
+    "scripts/containment-source.test.mjs",
+    "scripts/sonar-regressions.test.mjs",
+    "scripts/delivery-inventory.mjs",
+    "src/components/OriginGuards.tsx",
+    "src/pages/admin/Services.jsx",
+    "src/store/authStore.ts",
+    "src/store/index.ts",
+    "src/test/OriginGuards.test.tsx",
+    "src/test/ServicesForm.test.tsx",
+    "src/test/StoreProvider.test.tsx",
+    "src/utils/originGuard.test.ts",
+    "src/utils/originGuard.ts",
+    "tests/security-rules/events-boot-child.cjs",
+    "tests/security-rules/events-source.cjs",
+    "tests/security-rules/legacy-link-plan.cjs",
+    "tests/security-rules/run-backend.mjs",
     ".github/workflows/security-compatibility.yml",
     "tests/api-artifact/README.md",
     "tests/api-artifact/package.json",

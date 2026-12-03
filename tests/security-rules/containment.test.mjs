@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { loadSourceManifest } from '../../rules/containment/source-manifest.mjs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { collection, collectionGroup, doc, getDoc, getDocs, query, where, writeBatch, setDoc, updateDoc, deleteDoc, deleteField, runTransaction } from 'firebase/firestore';
 
@@ -11,7 +12,7 @@ assert.equal(process.env.GOOGLE_CLOUD_PROJECT, projectId);
 assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8089');
 for (const key of ['GOOGLE_APPLICATION_CREDENTIALS','FIREBASE_TOKEN','FIREBASE_AUTH_EMULATOR_HOST']) assert.equal(process.env[key],undefined);
 const root = new URL('../../',import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL('rules/containment/manifest.json',root)));
+const { manifest } = loadSourceManifest({mode:process.env.CONTAINMENT_SOURCE_MODE,manifestSHA256:process.env.CONTAINMENT_MANIFEST_SHA256});
 const sha = x => createHash('sha256').update(x).digest('hex');
 for (const [path, expected] of Object.entries(manifest.files)) assert.equal(sha(readFileSync(new URL(path,root))),expected.sha256,path);
 const synthetic = {email:'FICTIONAL@example.invalid',password:'FICTIONAL-NOT-REAL'};

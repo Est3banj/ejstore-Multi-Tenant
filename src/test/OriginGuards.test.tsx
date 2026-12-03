@@ -55,6 +55,17 @@ describe('OriginGuards en dev (localhost)', () => {
 });
 
 describe('OriginGuards con target de redirect (origin equivocado)', () => {
+  it.each(['https://evil.invalid/', 'http://ejstreaming.shop/', 'https://user:pass@ejstreaming.shop/', 'https://ejstreaming.shop.evil.invalid/'])('rejects a customer target outside the exact HTTPS origin: %s', (target) => {
+    vi.mocked(customerSurfaceRedirectTarget).mockReturnValueOnce(target);
+    render(<CustomerOriginGuard><div>store-ui</div></CustomerOriginGuard>);
+    expect(screen.getByText('store-ui')).toBeInTheDocument();
+  });
+
+  it.each(['https://evil.invalid/admin', 'http://admin.ejstreaming.shop/admin', 'https://user:pass@admin.ejstreaming.shop/admin'])('rejects an admin target outside the exact HTTPS origin: %s', (target) => {
+    vi.mocked(adminPanelRedirectTarget).mockReturnValueOnce(target);
+    render(<AdminOriginGuard><div>admin-ui</div></AdminOriginGuard>);
+    expect(screen.getByText('admin-ui')).toBeInTheDocument();
+  });
   it('AdminOriginGuard con target → no renderiza children (se va al origin admin)', () => {
     vi.mocked(adminPanelRedirectTarget).mockReturnValueOnce(
       'https://admin.ejstreaming.shop/admin/dashboard'

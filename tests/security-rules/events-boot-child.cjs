@@ -17,7 +17,7 @@ globalThis.fetch = deny;
 const pkg = require('./package.json');
 const lock = require('./package-lock.json');
 const events = require('.');
-assert.deepEqual(Object.keys(events).sort(), ['onNewRecharge', 'onTicketCreated', 'onTicketUpdated']);
+assert.deepEqual(Object.keys(events).sort((a, b) => a < b ? -1 : a > b ? 1 : 0), ['onNewRecharge', 'onTicketCreated', 'onTicketUpdated']);
 const expected = [
   ['onNewRecharge', 'create', 'recharges/{rechargeId}'],
   ['onTicketCreated', 'create', 'tickets/{ticketId}'],

@@ -50,7 +50,7 @@ const interrupt = () => { stop(); process.exitCode = 130; };
 process.once('SIGINT', interrupt); process.once('SIGTERM', interrupt);
 let timer;
 try {
-  child = spawn('firebase', ['emulators:exec', '--config', config, '--project', 'demo-ejstore', '--only', 'firestore,auth', command], { cwd: scratch, env, stdio: 'inherit', detached: true });
+  child = spawn(process.execPath, [join(root, 'tests/security-tools/node_modules/firebase-tools/lib/bin/firebase.js'), 'emulators:exec', '--config', config, '--project', 'demo-ejstore', '--only', 'firestore,auth', command], { cwd: scratch, env, stdio: 'inherit', detached: true });
   timer = setTimeout(stop, 300000);
   process.exitCode = await new Promise((resolve, reject) => {
     child.once('error', reject); child.once('exit', code => resolve(code ?? 1));

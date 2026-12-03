@@ -1,7 +1,6 @@
 // Remote GETs only. No document queries, token output, refresh or rules compilation.
 const fs = require('node:fs');
 const path = require('node:path');
-const cp = require('node:child_process');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../..');
@@ -12,8 +11,8 @@ const hash = x => crypto.createHash('sha256').update(x).digest('hex');
 const expected = 'c24b7c5fb757eeba7ec67e22fc0c5e514332624ae608584a6261e99cc62e276c';
 async function main() {
   const startedAt = new Date().toISOString();
-  const cli = fs.realpathSync(cp.execFileSync('which', ['firebase'], {encoding: 'utf8'}).trim());
-  const auth = require(path.resolve(path.dirname(cli), '../auth.js'));
+  // Use the lockfile-installed CLI, never a different global/PATH installation.
+  const auth = require(path.join(root, 'tests/security-tools/node_modules/firebase-tools/lib/auth.js'));
   const token = auth.getProjectDefaultAccount(root)?.tokens?.access_token;
   assert.ok(token, 'NO_CACHED_SESSION');
   async function get(name) {

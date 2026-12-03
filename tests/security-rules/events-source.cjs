@@ -53,7 +53,7 @@ function inspectEvents(mode, readRecipe = local, readSource = mode === '--ref' ?
   const graph = inspectSource(read, '.');
   assert.deepEqual(graph.errors, []);
   assert.equal(graph.optionalMonitoringRequiresVercel, false, 'No Vercel-only dependency exemption');
-  assert.deepEqual(graph.externalDependencies, Object.keys(pkg.dependencies).sort());
+  assert.deepEqual(graph.externalDependencies, Object.keys(pkg.dependencies).sort((a, b) => a < b ? -1 : a > b ? 1 : 0));
   const inputs = graph.sources.filter(name => name !== 'api.cjs').map(path => {
     const text = read(path);
     return { path, sha256: digest(text), matchesFrozenSource: text === committed(path) };

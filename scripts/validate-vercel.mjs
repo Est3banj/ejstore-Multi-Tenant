@@ -18,7 +18,7 @@ export const lintFiles = [
   'src/pages/admin/{AdminResellers,Clientes}.tsx',
   'src/services/{marketplace,apiClient}.ts', 'src/types/marketplace.ts',
   'src/test/LegacyAdapters.test.tsx',
-  'scripts/{validate-vercel,vercel-source-boundary,e2e-gate,delivery-inventory}.mjs',
+  'scripts/{validate-vercel,vercel-source-boundary,e2e-gate,delivery-inventory,sonar-regressions.test}.mjs',
   'tests/security-rules/{manual-validation,run-backend}.mjs',
   'tests/security-rules/{public-links,runtime,notification-events}.test.cjs',
 ];
@@ -39,7 +39,7 @@ if (process.argv[2] !== '--lint') {
   const env = { ...process.env, PATH: [dirname(process.execPath), join(root, 'tests/security-tools/node_modules/.bin'), process.env.PATH].join(delimiter) };
   const steps = [
     ['npm', ['run', 'lint']],
-    [process.execPath, ['--test', 'scripts/delivery-inventory.test.mjs']],
+    [process.execPath, ['--test', 'scripts/delivery-inventory.test.mjs', 'scripts/sonar-regressions.test.mjs']],
     [process.execPath, ['scripts/vercel-source-boundary.mjs']],
     [process.execPath, ['scripts/delivery-inventory.mjs', '--check']],
     // Regression of the historical inspector AND negative current drift check;

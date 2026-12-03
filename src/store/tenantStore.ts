@@ -104,7 +104,7 @@ export const useTenantStore = create<TenantState>((set, get) => ({
     return tenantInitPromise;
   },
 
-  ready: () => tenantInitPromise ? Promise.resolve() : Promise.resolve(),
+  ready: () => Promise.resolve(),
 
   // Cargar tenant desde auth (admin/reseller autenticados)
   loadTenantFromAuth: async (tenantId: string) => {

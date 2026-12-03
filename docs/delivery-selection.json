@@ -12242,6 +12242,13 @@
       "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
     },
     {
+      "path": "rules/containment/CURRENT.md",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
       "path": "rules/containment/README.md",
       "origin": "untracked",
       "action": "include",
@@ -12305,6 +12312,13 @@
       "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
     },
     {
+      "path": "rules/containment/manifest.current.json",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
       "path": "rules/containment/manifest.json",
       "origin": "untracked",
       "action": "include",
@@ -12341,6 +12355,13 @@
     },
     {
       "path": "rules/containment/revalidate.cjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "rules/containment/source-manifest.mjs",
       "origin": "untracked",
       "action": "include",
       "disposition": "candidate_core",
@@ -12418,6 +12439,13 @@
     },
     {
       "path": "scripts/artifact-recipe/trace.mjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
+      "path": "scripts/containment-source.test.mjs",
       "origin": "untracked",
       "action": "include",
       "disposition": "candidate_core",
@@ -12520,6 +12548,13 @@
       "action": "include",
       "disposition": "already_in_base_no_commit_entry",
       "reason": "Already in HEAD; no new commit entry."
+    },
+    {
+      "path": "scripts/sonar-regressions.test.mjs",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
     },
     {
       "path": "scripts/validate-vercel.mjs",
@@ -13628,6 +13663,13 @@
       "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
     },
     {
+      "path": "src/test/StoreProvider.test.tsx",
+      "origin": "untracked",
+      "action": "include",
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
+    },
+    {
       "path": "src/test/TenantsCreateForm.test.tsx",
       "origin": "untracked",
       "action": "include",
@@ -14219,8 +14261,8 @@
       "path": "tests/security-rules/events-boot-child.cjs",
       "origin": "tracked",
       "action": "include",
-      "disposition": "already_in_base_no_commit_entry",
-      "reason": "Already in HEAD; no new commit entry."
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
     },
     {
       "path": "tests/security-rules/events-boot.cjs",
@@ -14233,8 +14275,8 @@
       "path": "tests/security-rules/events-source.cjs",
       "origin": "tracked",
       "action": "include",
-      "disposition": "already_in_base_no_commit_entry",
-      "reason": "Already in HEAD; no new commit entry."
+      "disposition": "candidate_core",
+      "reason": "Selected API/SPA/security tests/tooling/plans source change under documented review limits; pending explicit selective commit authorization, not a deployable release or universal prior-hunk certification."
     },
     {
       "path": "tests/security-rules/events-source.test.cjs",
@@ -14816,7 +14858,7 @@
       {
         "path": "docs/delivery-selection-review.json",
         "action": "add",
-        "sha256": "299db30e8ff721130226ed0e5ca3c2f3de5b1f6b8a1e49eebe42e800e88d04f7"
+        "sha256": "57c3938e659425c8212e40cfe56e5be940c619643288e1214be07529569997b1"
       },
       {
         "path": "docs/delivery-selection-review.md",
@@ -14876,7 +14918,7 @@
       {
         "path": "e2e/recharge.spec.ts",
         "action": "add",
-        "sha256": "6a3d9908be5264751c8e8ac24c81151f0a933992961622e87f807f79620863ba"
+        "sha256": "0921754f666e5a109a956fad054b413eee95757019aa797a52a1de75bfa34ce5"
       },
       {
         "path": "firebase.json",
@@ -14929,8 +14971,8 @@
       {
         "path": "functions/email-imap.js",
         "action": "modify",
-        "sha256": "703d6de92a28c87d244eccbb393d6de619e2c6e5d6b8fb7d8ca87ad664b806a2",
-        "patchSha256": "dc27d5ddb87aea09ec7db953119e11e1441722bf8298a82cc402830a2a58b343"
+        "sha256": "1adac4f63c14dbf9fa866c00931b8f9a83d7d4660eefb0190e5b5662f77c2312",
+        "patchSha256": "e42d16c2bf3b4dadceafd12b12b970b16a15db27140ec4f5371886449f837ad8"
       },
       {
         "path": "functions/email.js",
@@ -15490,6 +15532,11 @@
         "sha256": "4f5106e4e29c4665eb055b82ce734bc57c45a2ee1d013db255f335c45b767774"
       },
       {
+        "path": "rules/containment/CURRENT.md",
+        "action": "add",
+        "sha256": "ea6b597c0dba193cd83ca8d194fa636693c16cec91741acae44b288e67c9e1c0"
+      },
+      {
         "path": "rules/containment/firebase.containment.json",
         "action": "add",
         "sha256": "282381b41d32042e90cfd16f846e97c0104de6cea1bb3b9a715566dcdb6ee0f3"
@@ -15498,6 +15545,11 @@
         "path": "rules/containment/firestore.containment.rules",
         "action": "add",
         "sha256": "2bd7e8199e06c6484bc6de3cdec756805ec702448dcd39a709b5b144fe81e171"
+      },
+      {
+        "path": "rules/containment/manifest.current.json",
+        "action": "add",
+        "sha256": "69c779704b39a3f78f022022089701490c91b4916273d8bde51637540d5a0f25"
       },
       {
         "path": "rules/containment/manifest.json",
@@ -15527,12 +15579,17 @@
       {
         "path": "rules/containment/revalidate.cjs",
         "action": "add",
-        "sha256": "9c96fa3014da736fa034adf7ae09b0ea6c86c90efdd0b0d3d718ab277cecd999"
+        "sha256": "4fc6a6ac5e348d1d49307e4afb8c7ec43d80cc098edaa601f621da67528426ac"
+      },
+      {
+        "path": "rules/containment/source-manifest.mjs",
+        "action": "add",
+        "sha256": "c2634570f91ff89875026e381a11f3a950dc97c2dcea130cc182f8af45a9ff5a"
       },
       {
         "path": "rules/containment/verify.mjs",
         "action": "add",
-        "sha256": "cfa72d02d1533fe0ae3159d2b5621872bb86d41c3f694ad36f097f0490ec1272"
+        "sha256": "81c7a7c9b79a79a450005c424695efc20a171cfacf77413f1db7755e26d7d5be"
       },
       {
         "path": "scripts/artifact-recipe/build.py",
@@ -15572,12 +15629,17 @@
       {
         "path": "scripts/artifact-recipe/trace.mjs",
         "action": "add",
-        "sha256": "0a33d19516170d1d1485fb4985f8659966b8e2c5619b074f298db3bb8e7c47bf"
+        "sha256": "c73b0f25354aceb5ade38fedbb0578ab53899270837febdccc20cbbe678779af"
+      },
+      {
+        "path": "scripts/containment-source.test.mjs",
+        "action": "add",
+        "sha256": "e7f6dd36faaf7da257f2e42b23e6c9a72ce785f8e3466b94e4aff3fefcbf79b6"
       },
       {
         "path": "scripts/delivery-inventory.mjs",
         "action": "add",
-        "sha256": "5def0d3a1b8bae8acceb694a702c3f6a0eaac98194cb2bcc251aace5596d3a77"
+        "sha256": "8eff87cada5df0e6c1e4b7317d4816e80bef5dd2dcc710b1f714ae60638dde86"
       },
       {
         "path": "scripts/delivery-inventory.test.mjs",
@@ -15601,9 +15663,14 @@
         "patchSha256": "2e011b9db627e6f0ac86abc6966dedd99338334317b75fb7276d51b6604e35f8"
       },
       {
+        "path": "scripts/sonar-regressions.test.mjs",
+        "action": "add",
+        "sha256": "a82d35dd7dfbb0b73f1fcb25b892fa3166c553cede98d694d2da5b978a781ffc"
+      },
+      {
         "path": "scripts/validate-vercel.mjs",
         "action": "add",
-        "sha256": "431696c36a2ddd4035b703df98c47133670156e347493d649468c7705c8172ad"
+        "sha256": "8f515ccc061d55778490e1d0a5302b343e135cc246f2ea33ab910141a6850a25"
       },
       {
         "path": "scripts/vercel-source-boundary.mjs",
@@ -15661,7 +15728,7 @@
       {
         "path": "src/components/Auth/OtpVerifyPanel.tsx",
         "action": "add",
-        "sha256": "0ac421bbd7e94f9cc7ed57ad3d4b7fcae487beb92a603b3fb4558b9c81e8c821"
+        "sha256": "a3ddcfaa5edd34bd1b4bfaec16829b3186fd3fe3d2198d99f18211bc9647d849"
       },
       {
         "path": "src/components/AuthModal.tsx",
@@ -15723,7 +15790,7 @@
       {
         "path": "src/components/OriginGuards.tsx",
         "action": "add",
-        "sha256": "7cbb40d14c38abb3b166bbd70385a265540af9ced38f5331cb95ca9e329e6e15"
+        "sha256": "bb199e80f836ef00c85565d2e740cf470a76c2cbb0cb136dd06f2bf3125cf78b"
       },
       {
         "path": "src/components/ProfileCompletionHost.tsx",
@@ -15920,8 +15987,8 @@
       {
         "path": "src/pages/admin/Services.jsx",
         "action": "modify",
-        "sha256": "2d131a6a8fd569472f586ae1c40ada2c73c0f0052d79e0217248646e5a2ddd06",
-        "patchSha256": "d7b8806c211a94e835733c7605def8926710b80cc21624ae5c32ae6e54c6e165"
+        "sha256": "c115b8b94399cf29ed42da4f4628e38cc71a4030867d660935e19af8c63fe8a5",
+        "patchSha256": "1128e7eeaa18e9ae7ac6b807a0f5235263b80cfcddf861f1cde066bab45b054f"
       },
       {
         "path": "src/pages/admin/Settings.tsx",
@@ -16123,20 +16190,20 @@
       {
         "path": "src/store/authStore.ts",
         "action": "modify",
-        "sha256": "656c441d93124ee579980336830e96b16b05a81c132c94278ead0be06c63fa14",
-        "patchSha256": "c8563aa648128b63f3130a4a9c82de247dc406c6c0600efd8340fd85ddbc363f"
+        "sha256": "92a8d90d59b72cc4c3eedf0e9e9351937bdc54ed9a1db815dfee639921538c2f",
+        "patchSha256": "42817d18a273a3d96506fc02c23b2a389e9256810f3effc11b3aacb35cd2b226"
       },
       {
         "path": "src/store/index.ts",
         "action": "modify",
-        "sha256": "30f519ec8b459e7b541eb447bb7e3220a5abff8de63b463b1a550f708c781fc7",
-        "patchSha256": "173aa21ebc9c40593e48006c07d465fe65211548ce79fac65b4e4654e51e61c0"
+        "sha256": "da4a05e65f6e7146193184e1429b1d1bcfcbae658b15fdd861c114cbbaba2f9b",
+        "patchSha256": "6c3f17ca08f84e49da37cbbe9605349e90ddc38c7ec54c3a6eec72cebf897f89"
       },
       {
         "path": "src/store/tenantStore.ts",
         "action": "modify",
-        "sha256": "7284bdb3716c2c899a21e20625dc37d75af7f9365ddce8237a8dc9b94da90ae2",
-        "patchSha256": "5ade81621e61ec74a1086ff1e2f6b4124c7754f29723f6ab9d9e8352edbb7c52"
+        "sha256": "5c4da9a1e320112369da87e9debd509ce6a5e2b865964713f3e116d2547da4ae",
+        "patchSha256": "f0f0d7d9f7817ad2b50bc7253c3ac5a9f169e425c14a3abe61e9aaff822ee230"
       },
       {
         "path": "src/test/AdminsCreateForm.test.tsx",
@@ -16214,7 +16281,7 @@
       {
         "path": "src/test/OriginGuards.test.tsx",
         "action": "add",
-        "sha256": "b158dab44495f4b95ba8cc1911ac1081e55760d72dccf349774a882a14f2042b"
+        "sha256": "f2d9cbde0bea3b7eedecb24029f4204dc17f8a31bbdafea688d751a619fc3d0a"
       },
       {
         "path": "src/test/pageViewTracking.test.tsx",
@@ -16297,8 +16364,8 @@
       {
         "path": "src/test/ServicesForm.test.tsx",
         "action": "modify",
-        "sha256": "275fe21f2977e14b7502ade23c6f44282d50a0b9e287e0f35b075f364fc8a57e",
-        "patchSha256": "43135e8731191eae5d352f2f17115b25fc73ad1322baa5b931e9393e568bf6da"
+        "sha256": "1aa1347dd8c5ae72b603b6887e1567272950b11b1a16971496ed92152ba322b6",
+        "patchSha256": "14336ac30ce2e6d14a7bb6073dd09119157717c59b84abe1412b779e50c814d5"
       },
       {
         "path": "src/test/setup.ts",
@@ -16316,6 +16383,11 @@
         "action": "modify",
         "sha256": "f7f0c8ff5ad18f64a0dcd06689b205d1f5b069097037ae42b05e90ec8b78b33f",
         "patchSha256": "a6a97fe76bf1cabf19f17b8f4d2e976470e55e2fbc44565948e8085dbfcbdfe9"
+      },
+      {
+        "path": "src/test/StoreProvider.test.tsx",
+        "action": "add",
+        "sha256": "043f802d6a0ba196ef719e049c393e0903fb01c2995a2f510e72e01e89d566f7"
       },
       {
         "path": "src/test/tenantRouting.test.tsx",
@@ -16400,12 +16472,12 @@
       {
         "path": "src/utils/originGuard.test.ts",
         "action": "add",
-        "sha256": "b955540ccd08d4f382b763c2611f287935a33ca777a98a8d369638e640f68733"
+        "sha256": "ad759ed9b7365e9391587122539944678dda3cd8ece74878810daf3e72353f77"
       },
       {
         "path": "src/utils/originGuard.ts",
         "action": "add",
-        "sha256": "6ad2fdead0b40a7e6366a333db69cee4ad330c14f1c7e90697ca7b7dc53659fe"
+        "sha256": "27f4c9deac30de073cd3aaea8396b3082bd5365e17039d89d7cb2176a59e712f"
       },
       {
         "path": "src/utils/storePaths.test.ts",
@@ -16574,7 +16646,7 @@
       {
         "path": "tests/security-rules/containment.test.mjs",
         "action": "add",
-        "sha256": "e1b348be9364e8e4148f00223cdf4331649936700573f40aae8fee39faf11c2f"
+        "sha256": "7d6ee2f656d9d9a1244573de49218d0371cb7a36a3082dedc7bccbf409d8f8e2"
       },
       {
         "path": "tests/security-rules/contract-dry-run.mjs",
@@ -16586,6 +16658,18 @@
         "path": "tests/security-rules/customer-policy.mjs",
         "action": "add",
         "sha256": "df70ea18a38199ffca28a71d455fd9609a4e3d70d937c33ff0523074e04c7728"
+      },
+      {
+        "path": "tests/security-rules/events-boot-child.cjs",
+        "action": "modify",
+        "sha256": "190dca29a5d53b182082c5f867c73f7ddbde18252e6b882640da5f90fd8b38ac",
+        "patchSha256": "a1bfd70aac8e370a88ee074de224d3483b240e0ce6e11811cc60466038d2586c"
+      },
+      {
+        "path": "tests/security-rules/events-source.cjs",
+        "action": "modify",
+        "sha256": "5c036f91b0243f3f5c76cef720180405049dd0d205573b381de197a8c3bf3340",
+        "patchSha256": "9929278245e48395ce734172553968fac4998d4392f4758626da170b45bed4cc"
       },
       {
         "path": "tests/security-rules/expand-readiness.mjs",
@@ -16636,7 +16720,7 @@
       {
         "path": "tests/security-rules/legacy-link-plan.cjs",
         "action": "add",
-        "sha256": "b7a3634aab845e3fb7f772dd4aea40ae007f64a927560edd73f983d38ff02cb6"
+        "sha256": "e0a600c5599f700100dc014eba42bc1b0859f9bc5d111d7a9a81ecd22f5ea78f"
       },
       {
         "path": "tests/security-rules/legacy-link-plan.test.cjs",
@@ -16760,12 +16844,12 @@
       {
         "path": "tests/security-rules/run-backend.mjs",
         "action": "add",
-        "sha256": "6467fc6813f450b1b0dd2920ad99bc82c7e37a1c03cbcea13d25e00cb0b1a32c"
+        "sha256": "6ec758bdfac9adc69ce93ffa819fca0be43f0613d08d3493a48cf351bca66b9c"
       },
       {
         "path": "tests/security-rules/run-containment.mjs",
         "action": "add",
-        "sha256": "506059e8bb5a9deee451ea65bab03a8005d13c1cdc7657267daec1cc8d474f55"
+        "sha256": "22a29cb553c4165585391b7719f53a6a9954157b9f860291f9a277cf6ec118af"
       },
       {
         "path": "tests/security-rules/run.mjs",

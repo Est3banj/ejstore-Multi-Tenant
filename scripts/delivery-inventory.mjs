@@ -35,7 +35,7 @@ const changed = new Set(git(['diff', '--no-ext-diff', '--name-only', base, '-z']
 const review = JSON.parse(readFileSync(new URL('../docs/delivery-selection-review.json', import.meta.url), 'utf8'));
 assert.equal(base, review.base, 'Selected base differs from review authority');
 const paths = [...new Set([...tracked, ...currentTracked, ...untracked,
-  ...saved.entries.filter(entry => entry.disposition === 'exclude').map(entry => entry.path)])].filter(path => !excluded(path)).sort();
+  ...saved.entries.filter(entry => entry.disposition === 'exclude').map(entry => entry.path)])].filter(path => !excluded(path)).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
 for (const path of paths) {
   assert.ok(reviewed.entries.some(entry => entry.path === path) || review.additionalReviewedPaths?.includes(path), `Unreviewed source path: ${path}`);
 }

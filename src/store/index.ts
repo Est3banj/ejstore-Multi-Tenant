@@ -25,16 +25,25 @@ export const StoreProvider = ({ children }: StoreProviderProps): ReactElement =>
 
   useEffect(() => {
     let unsubscribeAuth: (() => void) | undefined;
+    let disposed = false;
 
     const init = async () => {
       const authUnsub = await initializeAuth();
+      if (disposed) {
+        authUnsub?.();
+        return;
+      }
       unsubscribeAuth = authUnsub;
       await initializeTenant();
     };
 
-    init();
+    void init().catch(() => {
+      // Do not log SDK errors: they can contain session or provider details.
+      console.error('Store initialization failed');
+    });
 
     return () => {
+      disposed = true;
       if (unsubscribeAuth) unsubscribeAuth();
     };
   }, [initializeAuth, initializeTenant]);

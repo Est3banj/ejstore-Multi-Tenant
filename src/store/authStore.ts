@@ -233,7 +233,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return initPromise;
   },
 
-  ready: () => initPromise ? Promise.resolve() : Promise.resolve(),
+  ready: () => Promise.resolve(),
 
   setUserTenantId: (tenantId) => {
     set({ userTenantId: tenantId });

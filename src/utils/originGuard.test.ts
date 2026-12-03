@@ -97,3 +97,25 @@ describe('constantes de origin', () => {
     expect(ADMIN_ORIGIN).toBe('https://admin.ejstreaming.shop');
   });
 });
+
+describe('canonical redirect boundary', () => {
+  it.each(['//evil.invalid/a', '/\\evil.invalid', 'https://evil.invalid/', 'javascript:alert(1)', '/a\n', '/a?next=x', '/a#x'])('rejects malformed customer path %j', (path) => {
+    expect(customerSurfaceRedirectTarget('admin.ejstreaming.shop', path, '')).toBeNull();
+  });
+
+  it.each(['https://evil.invalid', '#fragment', '?a=1\r\n', '?a=1#fragment'])('rejects malformed query %j', (query) => {
+    expect(adminPanelRedirectTarget('ejstreaming.shop', '/admin', query)).toBeNull();
+    expect(customerSurfaceRedirectTarget('admin.ejstreaming.shop', '/', query)).toBeNull();
+  });
+
+  it('preserves tenant, encoded return path and financial reference exactly', () => {
+    const query = '?v=StoreA&reference=order%2F42&transaction_id=tx-1&return=%2Fcheckout%3Fa%3D1&next=https%3A%2F%2Fevil.invalid';
+    expect(adminPanelRedirectTarget('ejstreaming.shop', '/admin/orders', query)).toBe(`${ADMIN_ORIGIN}/admin/orders${query}`);
+    expect(customerSurfaceRedirectTarget('admin.ejstreaming.shop', '/checkout/%2Fcomplete', query)).toBe(`${APP_ORIGIN}/checkout/%2Fcomplete${query}`);
+  });
+
+  it.each(['ejstreaming.shop.evil.invalid', 'evil-ejstreaming.shop', 'ejstreaming.shop@evil.invalid', 'https://ejstreaming.shop'])('rejects malicious source hostname %j', (host) => {
+    expect(adminPanelRedirectTarget(host, '/admin', '')).toBeNull();
+    expect(customerSurfaceRedirectTarget(host, '/', '')).toBeNull();
+  });
+});

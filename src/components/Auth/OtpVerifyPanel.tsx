@@ -54,7 +54,8 @@ export const OtpVerifyPanel = ({ onVerified }: OtpVerifyPanelProps) => {
     if (autoSentRef.current) return;
     autoSentRef.current = true;
 
-    (async () => {
+    // All send failures are handled below; the effect intentionally does not await.
+    void (async () => {
       setSending(true);
       try {
         await sendCode();

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import {
+  ADMIN_ORIGIN,
+  APP_ORIGIN,
   adminPanelRedirectTarget,
   customerSurfaceRedirectTarget,
 } from '../utils/originGuard';
@@ -20,8 +22,9 @@ interface OriginGuardProps {
 export const AdminOriginGuard = ({ children }: OriginGuardProps): JSX.Element | null => {
   const { hostname, pathname, search } = window.location;
   const target = adminPanelRedirectTarget(hostname, pathname, search);
-  if (target) {
-    window.location.replace(target);
+  const redirect = target ? new URL(target) : null;
+  if (redirect?.origin === ADMIN_ORIGIN && !redirect.username && !redirect.password) {
+    window.location.replace(redirect.href);
     return null;
   }
   return <>{children}</>;
@@ -30,8 +33,9 @@ export const AdminOriginGuard = ({ children }: OriginGuardProps): JSX.Element | 
 export const CustomerOriginGuard = ({ children }: OriginGuardProps): JSX.Element | null => {
   const { hostname, pathname, search } = window.location;
   const target = customerSurfaceRedirectTarget(hostname, pathname, search);
-  if (target) {
-    window.location.replace(target);
+  const redirect = target ? new URL(target) : null;
+  if (redirect?.origin === APP_ORIGIN && !redirect.username && !redirect.password) {
+    window.location.replace(redirect.href);
     return null;
   }
   return <>{children}</>;

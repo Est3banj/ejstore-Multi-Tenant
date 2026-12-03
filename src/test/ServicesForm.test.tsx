@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { describe, it, expect, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -58,6 +58,25 @@ const renderWithProviders = (component: ReactNode) => {
 };
 
 describe('Services Form', () => {
+  it('reports rejected account deletion and does not refresh as if it succeeded', async () => {
+    const { getAccounts, deleteAccount } = await import('../services/marketplace');
+    vi.mocked(getAccounts).mockResolvedValueOnce([{ id: 'account-1', credential: { email: 'fixture@example.invalid' }, status: 'available' }] as never);
+    vi.mocked(deleteAccount).mockRejectedValueOnce(new Error('synthetic private provider details'));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    renderWithProviders(<Services />);
+    fireEvent.click(await screen.findByText('Editar'));
+    await screen.findByText('fixture@example.invalid');
+    vi.mocked(getAccounts).mockClear();
+    fireEvent.click(screen.getByTitle('Eliminar cuenta'));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('No se pudo eliminar la cuenta. Intenta de nuevo.'));
+    expect(deleteAccount).toHaveBeenCalledTimes(1);
+    expect(getAccounts).not.toHaveBeenCalled();
+    expect(screen.getByText('fixture@example.invalid')).toBeInTheDocument();
+    confirm.mockRestore();
+    alert.mockRestore();
+  });
+
   it('renders services list', async () => {
     renderWithProviders(<Services />);
     expect(await screen.findByText('Netflix Premium')).toBeInTheDocument();

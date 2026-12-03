@@ -148,7 +148,7 @@ function auditSummary(plan) {
     reasons[row.reason] = (reasons[row.reason] || 0) + 1;
     tenants[row.tenant] ??= Object.fromEntries(classes.map(key => [key, 0]));
     tenants[row.tenant][row.classification]++;
-    return { link: row.link, tenant: row.tenant, classification: row.classification, reason: row.reason, patchFields: Object.keys(row.patch || {}).sort() };
+    return { link: row.link, tenant: row.tenant, classification: row.classification, reason: row.reason, patchFields: Object.keys(row.patch || {}).sort((a, b) => a < b ? -1 : a > b ? 1 : 0) };
   });
   return { version: plan.version, mode: 'LOCAL_SYNTHETIC_DRY_RUN', asOf: plan.asOf, total: records.length, counts, reasons, tenants, records, contract: 'STOP_PRODUCTION_METADATA_AND_ROLLOUT_PENDING' };
 }
