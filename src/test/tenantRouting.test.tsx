@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from '../App';
 import { useAuthStore } from '../store/authStore';
@@ -10,6 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import PublicMetadata from '../components/PublicMetadata';
 import { checkUserRole } from '../services/auth';
 import { withTenantParam, currentTenantId } from '../utils/tenantUrl';
+import { doc, getDoc } from 'firebase/firestore';
 
 // onAuthChange real devuelve el resultado de onAuthStateChanged (mockeado en setup.ts,
 // que devuelve undefined): el cleanup de authStore llamaría a undefined().
@@ -176,6 +177,110 @@ describe('canonical storefront and stable landing', () => {
     expect(await useTenantStore.getState().selectTenant('StoreB', 'u1')).toBe(false);
     expect(checkUserRole).toHaveBeenCalledWith('u1');
     expect(useTenantStore.getState().error).toBe('No tienes acceso a este tenant');
+  });
+});
+
+describe('Product fetch controls public SEO through the real storefront route', () => {
+  const serviceRead = vi.fn<typeof getDoc>();
+  beforeEach(() => {
+    serviceRead.mockReset();
+    vi.mocked(doc).mockImplementation((...args: unknown[]) => ({ path: args.slice(1).join('/') }) as never);
+    vi.mocked(getDoc).mockImplementation(ref => ref.path.startsWith('services/')
+      ? serviceRead(ref) : Promise.resolve({ exists: () => false } as never));
+  });
+  afterEach(() => {
+    vi.mocked(doc).mockReset();
+    vi.mocked(getDoc).mockReset().mockResolvedValue({ exists: () => false } as never);
+  });
+  const expectHead = (path: string | null) => {
+    expect(document.querySelectorAll('meta[name="robots"]')).toHaveLength(1);
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', path ? 'index, follow' : 'noindex, follow');
+    expect(document.querySelectorAll('link[rel="canonical"]')).toHaveLength(path ? 1 : 0);
+    if (path) expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', `https://ejstreaming.shop${path}`);
+  };
+  const snapshot = (tenantId = 'StoreA') => ({
+    id: 'B', exists: () => true,
+    data: () => ({ tenantId, name: 'Synthetic service B', price: 100, serviceType: 'diamond' }),
+  });
+
+  it.each(['timeout', 'missing', 'other-tenant'] as const)('%s is nonindexable without a product canonical', async outcome => {
+    const sdk = serviceRead;
+    if (outcome === 'timeout') sdk.mockRejectedValueOnce(new Error('synthetic timeout'));
+    else sdk.mockResolvedValueOnce((outcome === 'missing' ? { exists: () => false } : snapshot('StoreB')) as never);
+    renderAppAt('/tienda/StoreA/servicio/A');
+    await screen.findByText(/Servicio no encontrado|No pudimos cargar el servicio/);
+    expectHead(null);
+    expect(screen.getByText(outcome === 'timeout' ? 'No pudimos cargar el servicio. Intentá de nuevo más tarde.' : 'Servicio no encontrado')).toBeInTheDocument();
+    expect(document.title).not.toContain('Servicio |');
+    expect(screen.queryByText('synthetic timeout')).toBeNull();
+  });
+
+  it('error A → pending B → valid B → private → tenant → landing never leaks error SEO', async () => {
+    serviceRead.mockResolvedValueOnce({ exists: () => false } as never);
+    const view = renderAppAt('/tienda/StoreA/servicio/A');
+    await screen.findByText('Servicio no encontrado');
+    expectHead(null);
+    let resolveB!: (value: never) => void;
+    serviceRead.mockImplementationOnce(() => new Promise(resolve => { resolveB = resolve; }));
+    act(() => spaNavigateTo('/tienda/StoreA/servicio/B'));
+    await waitFor(() => expect(resolveB).toBeTypeOf('function'));
+    // Unknown existence is not advertised as a valid public product.
+    expectHead(null);
+    await act(async () => resolveB(snapshot() as never));
+    await screen.findByRole('heading', { name: 'Synthetic service B' });
+    expectHead('/tienda/StoreA/servicio/B');
+    expect(document.title).toBe('Servicio | Store StoreA - Servicios Digitales');
+    act(() => spaNavigateTo('/tienda/StoreA/mis-servicios'));
+    await waitFor(() => expectHead(null));
+    act(() => spaNavigateTo('/tienda/StoreB'));
+    await waitFor(() => expectHead('/tienda/StoreB'));
+    act(() => spaNavigateTo('/'));
+    await waitFor(() => expectHead('/'));
+    expect(document.title).toBe('EJ STREAM');
+    view.unmount();
+    expectHead(null);
+  });
+
+  it('late SDK failure from A cannot overwrite B or a different tenant/landing', async () => {
+    let rejectA!: (error: Error) => void;
+    serviceRead.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectA = reject; }));
+    renderAppAt('/tienda/StoreA/servicio/A');
+    await waitFor(() => expect(rejectA).toBeTypeOf('function'));
+    serviceRead.mockResolvedValueOnce(snapshot() as never);
+    act(() => spaNavigateTo('/tienda/StoreA/servicio/B'));
+    await screen.findByRole('heading', { name: 'Synthetic service B' });
+    expectHead('/tienda/StoreA/servicio/B');
+    await act(async () => rejectA(new Error('late synthetic timeout')));
+    expectHead('/tienda/StoreA/servicio/B');
+    serviceRead.mockResolvedValueOnce(snapshot('StoreB') as never);
+    act(() => spaNavigateTo('/tienda/StoreB/servicio/B'));
+    await waitFor(() => expect(document.title).toBe('Servicio | Store StoreB - Servicios Digitales'));
+    await screen.findByRole('heading', { name: 'Synthetic service B' });
+    expectHead('/tienda/StoreB/servicio/B');
+    act(() => spaNavigateTo('/'));
+    await waitFor(() => expectHead('/'));
+  });
+
+  it('unmount fences late SDK success and revisiting the same URL loads fresh metadata', async () => {
+    let resolveA!: (value: never) => void;
+    serviceRead.mockImplementationOnce(() => new Promise(resolve => { resolveA = resolve; }));
+    renderAppAt('/tienda/StoreA/servicio/A');
+    await waitFor(() => expect(resolveA).toBeTypeOf('function'));
+    expectHead(null);
+    act(() => spaNavigateTo('/'));
+    await waitFor(() => expectHead('/'));
+    await act(async () => resolveA(snapshot() as never));
+    expectHead('/');
+    serviceRead.mockResolvedValueOnce({ exists: () => false } as never);
+    act(() => spaNavigateTo('/tienda/StoreA/servicio/A'));
+    await screen.findByText('Servicio no encontrado');
+    expectHead(null);
+    act(() => spaNavigateTo('/'));
+    await waitFor(() => expectHead('/'));
+    serviceRead.mockResolvedValueOnce(snapshot() as never);
+    act(() => spaNavigateTo('/tienda/StoreA/servicio/A'));
+    await screen.findByRole('heading', { name: 'Synthetic service B' });
+    expectHead('/tienda/StoreA/servicio/A');
   });
 });
 

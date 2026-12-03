@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useTenantStore } from '../store/tenantStore';
+import { useTenantStore, usePublicServiceStore } from '../store/tenantStore';
 import { APP_ORIGIN } from '../utils/originGuard';
 import { buildStorePath, storeRoute } from '../utils/storePaths';
 import { detectTenantFromUrl } from '../services/tenant';
@@ -11,22 +11,26 @@ const LANDING_DESCRIPTION = 'Conocé EJ STREAM y explorá las tiendas de servici
 // One owner for route metadata, including loading/error transitions. Do not use
 // the visitor's Host, provider queries or private customer/payment data in SEO.
 export default function PublicMetadata() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, key } = useLocation();
   const { tenant, loading, error } = useTenantStore();
+  const service = usePublicServiceStore(state => state.current);
   useEffect(() => {
     const route = storeRoute(pathname);
     const resolved = route?.slug && tenant?.id === route.slug && !loading && !error;
     const params = new URLSearchParams(search);
     const landing = pathname === '/' && !params.has('v') && !params.has('tenant') && !detectTenantFromUrl();
     let canonicalPath: string | null = null;
-    if (resolved && (route.path === '/' || /^\/servicio\/[^/]+$/.test(route.path))) {
+    const product = !!route && /^\/servicio\/[^/]+$/.test(route.path);
+    const serviceReady = service?.locationKey === key && service.pathname === pathname
+      && service.tenantId === route?.slug && service.status === 'ready';
+    if (resolved && (route.path === '/' || (product && serviceReady))) {
       try { canonicalPath = buildStorePath(route.slug!, route.path); } catch { /* malformed URL: noindex */ }
     }
     const publicStore = canonicalPath !== null;
     const name = resolved ? tenant.name || 'Tienda' : '';
-    document.title = resolved
+    document.title = resolved && (!product || serviceReady)
       ? `${route.path.startsWith('/servicio/') ? 'Servicio | ' : ''}${name} - Servicios Digitales`
-      : route ? 'Tienda no disponible | EJ STREAM' : LANDING_TITLE;
+      : route ? `${product ? 'Servicio' : 'Tienda'} no disponible | EJ STREAM` : LANDING_TITLE;
     const setMeta = (key: string, value: string) => {
       const nodes = Array.from(document.head.querySelectorAll<HTMLMetaElement>(`meta[name="${key}"]`));
       const node = nodes.shift() || document.head.appendChild(document.createElement('meta'));
@@ -48,6 +52,6 @@ export default function PublicMetadata() {
       setMeta('description', LANDING_DESCRIPTION);
       setMeta('robots', 'noindex, follow');
     };
-  }, [pathname, search, tenant, loading, error]);
+  }, [pathname, search, key, tenant, loading, error, service]);
   return null;
 }

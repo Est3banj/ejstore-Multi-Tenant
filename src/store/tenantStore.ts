@@ -4,6 +4,35 @@ import { TENANT_DEFAULTS, type Tenant } from '../types';
 import { useAuthStore } from './authStore';
 import { allowsSessionTenant } from '../utils/storePaths';
 
+type PublicServiceStatus = 'loading' | 'ready' | 'missing' | 'error';
+interface PublicServiceState {
+  current: { locationKey: string; pathname: string; tenantId: string; request: symbol; status: PublicServiceStatus } | null;
+  begin: (locationKey: string, pathname: string, tenantId: string) => {
+    settle: (status: PublicServiceStatus) => void;
+    release: () => void;
+  };
+}
+
+// Ephemeral public-page result, separate from tenant/auth loading. Never stores
+// SDK payloads/errors. Navigation identity + request ownership fence late work
+// and cleanup, including revisiting the same service URL or changing tenants.
+export const usePublicServiceStore = create<PublicServiceState>((set, get) => ({
+  current: null,
+  begin: (locationKey, pathname, tenantId) => {
+    const request = Symbol();
+    set({ current: { locationKey, pathname, tenantId, request, status: 'loading' } });
+    return {
+      settle: status => {
+        const current = get().current;
+        if (current?.request === request) set({ current: { ...current, status } });
+      },
+      release: () => {
+        if (get().current?.request === request) set({ current: null });
+      },
+    };
+  },
+}));
+
 interface TenantState {
   tenant: Tenant | null;
   loading: boolean;

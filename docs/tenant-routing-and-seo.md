@@ -1,5 +1,55 @@
 # Tiendas por ruta — unidad local
 
+## Corrección local posterior a d5266e6 — SEO de error de producto
+
+Base preservada: `d5266e6d23ac615f9234b84355400538a3056d93`. Delta de
+**5 archivos existentes**: este documento, `src/components/PublicMetadata.tsx`,
+`src/pages/Product.jsx`, `src/store/tenantStore.ts` y
+`src/test/tenantRouting.test.tsx`. No hay paths nuevos que registrar en inventario;
+la selección/ancla histórica inferior no se reemplaza con esta corrección.
+
+Causa: el dueño del head sólo conocía tenant/ruta y anunciaba como indexable
+un producto cuyo SDK había fallado o devuelto ausencia. Product también confundía
+fallo de carga con inexistencia. Ahora comunica exclusivamente estado público
+loading/ready/missing/error mediante un store efímero separado del estado de tenant,
+en el módulo existente: identidad de navegación + pathname + tenant y token de
+solicitud. Cleanup y respuestas tardías sólo afectan a su propio token.
+`PublicMetadata` sigue siendo el único escritor SEO. Sólo un producto confirmado
+publica canonical/index; existencia desconocida, ausencia y error quedan
+`noindex, follow`, sin canonical ni título que afirme un servicio válido.
+El servicio válido conserva título/description neutrales previos. El error de
+carga muestra copy recuperable sin mensaje técnico; ausencia conserva su copy.
+No se añaden datos del SDK, cliente, credenciales o pagos al head/store SEO.
+
+Regresiones en el test existente montan App/las rutas reales y Product, con
+Firestore SDK falso (sin inyectar estado SEO): timeout, ausencia, ownership de
+otro tenant, error A→B pendiente→B válido, rutas privadas, cambio de tienda,
+landing, respuesta vieja, desmontaje y revisita al mismo URL. Se asertan los nodos
+DOM robots/canonical, unicidad y restauración. RED antes del patch: 4 fallos/1 PASS
+en los primeros 5 casos (index/canonical incorrectos y copy de timeout); GREEN:
+6 regresiones nuevas, 75 tests focalizados PASS y suite completa 587/58 PASS.
+`npm run typecheck`, `npm run lint` y `git diff --check`: PASS.
+
+Comandos focalizados: `npm run test:run -- src/test/tenantRouting.test.tsx
+src/utils/storePaths.test.ts src/test/ProductTerms.test.tsx
+src/test/StockAvailability.test.tsx src/test/DiamondPurchaseFlow.test.tsx`.
+RED aislado: `npm run test:run -- src/test/tenantRouting.test.tsx -t 'Product fetch controls'`.
+Suite completa: `npm run test:run`.
+
+Chromium local sobre Vite **development**, con fixtures públicos sintéticos y
+todas las solicitudes externas interceptadas: PASS en carga/error SDK sin
+canonical/noindex, recuperación de catálogo y landing, y login noindex.
+Evidencia fuera del repo: `/var/folders/zq/6h6qz_616b371m8v3q93wklh0000gn/T/opencode/seo-service-dev-result.json`
+(runner hermano `seo-service-dev.mjs`). No es validación de bytes de producción.
+El artefacto anterior SHA256
+`1de2e98477303caa4ee2f319eb34f8735a83e92e0b9436658ac44444b0ebbe7d`
+conserva `BUILD_COMPLETE_SEO_ACCEPTANCE_FAILED`: no contiene este delta y no es
+promovible por este PASS. Se requiere versionar y autorizar un nuevo build para
+validar un artefacto corregido; deploy requiere autorización separada.
+La SPA sigue sin status HTTP 404 real ni redirect HTTP 301.
+GO técnico para revisión de commit selectivo; no staging/commit/push/build/deploy
+en esta corrección. Engram no disponible: este bloque registra el cierre local.
+
 ## Cierre de integración — 2026-12-02
 
 La unidad routing30 se integra con Wompi21 y copy20 en **60 archivos completos**
